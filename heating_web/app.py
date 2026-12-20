@@ -23,6 +23,13 @@ MAX_LOG_LINES = 500
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
+class RevalidatedFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 class LogEntry(BaseModel):
     time: str
     unit: Optional[str]
@@ -277,6 +284,6 @@ def create_app(zones, redis, own_version, unit_state=unit_state, read_journal=re
     def versions():
         return read_versions()
 
-    app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
+    app.mount("/", RevalidatedFiles(directory=str(web_dir), html=True), name="web")
 
     return app

@@ -22,6 +22,11 @@ def test_the_root_serves_the_page(client):
   assert "<title>Heating</title>" in response.text
 
 
+def test_static_files_must_be_revalidated_so_a_deploy_shows_at_once(client):
+  assert client.get("/main.js").headers["cache-control"] == "no-cache"
+  assert client.get("/").headers["cache-control"] == "no-cache"
+
+
 def test_the_api_routes_are_unaffected_by_the_page(client):
   response = client.get("/api/services")
 

@@ -13,10 +13,8 @@ const RANGES = [
   ["24 hours", { hours: 24 }],
   ["7 days", { hours: 168 }],
 ];
-const CUSTOM = "Custom";
 const SERIES = ["temp", "target", "ctl", "sh_ctl", "hc", "sh_state", "out", "sw"];
 const POINTS = 360;
-const TABLE_ROWS = 24;
 const BLUE = "var(--s1)";
 const ORANGE = "var(--s2)";
 const GRAY = "var(--ink-3)";
@@ -28,7 +26,8 @@ let loading = false;
 let data = null;
 let services = null;
 let failure = null;
-const state = { zone: null, range: "24 hours", table: false, from: "", to: "", window: null, problem: null };
+const state = { zone: null, range: "24 hours", from: "", to: "", window: null, problem: null };
+let rangeChips = [];
 
 function localInput(seconds) {
   const date = new Date(seconds * 1000 - new Date(seconds * 1000).getTimezoneOffset() * 60000);
@@ -36,7 +35,7 @@ function localInput(seconds) {
 }
 
 function windowParams() {
-  return state.range === CUSTOM ? { start: state.window.start, end: state.window.end } : RANGES.find(([text]) => text === state.range)[1];
+  return state.range === null ? { start: state.window.start, end: state.window.end } : RANGES.find(([text]) => text === state.range)[1];
 }
 
 function applyWindow() {
@@ -51,32 +50,21 @@ function applyWindow() {
   } else {
     state.problem = null;
     state.window = { start, end };
-    state.range = CUSTOM;
+    state.range = null;
     load();
     return;
   }
   render();
 }
 
-function pickCustom() {
-  if (state.window === null) {
-    const end = Math.floor(Date.now() / 1000);
-    state.from = localInput(end - 6 * 3600);
-    state.to = localInput(end);
-  }
-  state.range = CUSTOM;
-  state.problem = null;
-  if (state.window === null) {
-    applyWindow();
-  } else {
-    load();
-  }
-}
-
 function windowControls() {
   const field = (text, key) => {
-    const input = el("input", { attrs: { type: "datetime-local", value: state[key] } });
-    input.addEventListener("input", () => { state[key] = input.value; });
+    const input = el("input", { attrs: { type: "datetime-local", value: state[key], "aria-label": text } });
+    input.addEventListener("input", () => {
+      state[key] = input.value;
+      state.range = null;
+      for (const node of rangeChips) node.setAttribute("aria-pressed", "false");
+    });
     return el("label", {}, [el("span", { text }), input]);
   };
   const apply = el("button", { className: "chip", text: "Show", attrs: { type: "button" } });
@@ -147,24 +135,6 @@ function expand(history) {
   return history;
 }
 
-function everyNth(zone) {
-  const step = Math.max(1, Math.round(zone.t.length / TABLE_ROWS));
-  return zone.t.map((time, index) => index).filter((index) => index % step === 0);
-}
-
-function tableView(zone) {
-  const head = el("tr", {}, ["Time", "Temperature °C", "Target °C", `${side()} control`, "Shadow control"].map((text, index) =>
-    el("th", { className: index === 0 ? "" : "num", text })));
-  const rows = everyNth(zone).map((index) => el("tr", {}, [
-    el("td", { text: new Date(zone.t[index] * 1000).toLocaleString() }),
-    el("td", { className: "num", text: temperature(zone.temp[index]) }),
-    el("td", { className: "num", text: temperature(zone.target[index]) }),
-    el("td", { className: "num", text: zone.legacy_available ? control(zone.ctl[index]) : "–" }),
-    el("td", { className: "num", text: control(zone.sh_ctl[index]) }),
-  ]));
-  return el("table", { className: "history-table" }, [el("thead", {}, [head]), el("tbody", {}, rows)]);
-}
-
 function temperatureCard(zone) {
   const box = el("div", { className: "chart" });
   const card = el("div", { className: "card" }, [
@@ -230,28 +200,23 @@ function render() {
   if (data === null) return;
   if (state.zone === null || !data.zones.some((zone) => zone.name === state.zone)) state.zone = data.zones.length ? data.zones[0].name : null;
   const zone = data.zones.find((entry) => entry.name === state.zone);
+  rangeChips = RANGES.map(([text]) => chip(text, text === state.range, () => { state.range = text; state.problem = null; load(); }));
   const toolbar = el("div", { className: "toolbar" }, [
     el("span", { className: "label", text: "Range" }),
-    ...RANGES.map(([text]) => chip(text, text === state.range, () => { state.range = text; state.problem = null; load(); })),
-    chip(CUSTOM, state.range === CUSTOM, pickCustom),
-    ...(state.range === CUSTOM ? windowControls() : []),
+    ...rangeChips,
     el("span", { className: "sep" }),
-    chip("Table view", state.table, () => { state.table = !state.table; render(); }),
+    ...windowControls(),
   ]);
   const sparks = el("div", { className: "spark-grid" }, data.zones.map(sparkCard));
   const nodes = [toolbar, sparks];
   if (zone !== undefined) {
-    if (state.table) {
-      nodes.push(el("div", { className: "card" }, [el("h2", { text: `${zone.name} samples` }), tableView(zone)]));
-    } else {
-      const temperaturePart = temperatureCard(zone);
-      const heatingPart = heatingCard(zone);
-      nodes.push(el("div", { className: "grid wide" }, [temperaturePart.card, heatingPart.card]));
-      root.replaceChildren(...nodes);
-      temperaturePart.draw();
-      heatingPart.draw();
-      return;
-    }
+    const temperaturePart = temperatureCard(zone);
+    const heatingPart = heatingCard(zone);
+    nodes.push(el("div", { className: "grid wide" }, [temperaturePart.card, heatingPart.card]));
+    root.replaceChildren(...nodes);
+    temperaturePart.draw();
+    heatingPart.draw();
+    return;
   }
   root.replaceChildren(...nodes);
 }
@@ -265,6 +230,10 @@ async function load() {
       get("/api/services").catch(() => null),
     ]);
     data = expand(history);
+    if (state.range !== null) {
+      state.from = localInput(data.start);
+      state.to = localInput(data.end);
+    }
     services = serviceResult;
     failure = null;
     report("history", null);
@@ -290,7 +259,7 @@ export function startTrends(container, updated) {
   onUpdated = updated;
   load();
   timer = setInterval(() => {
-    if (!document.hidden && state.range !== CUSTOM) load();
+    if (!document.hidden && state.range !== null) load();
   }, REFRESH_MS);
 }
 
