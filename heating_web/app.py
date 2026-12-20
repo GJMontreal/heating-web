@@ -8,13 +8,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from redis.exceptions import RedisError
 
-from heating_web.alarm_settings import AlarmSettings, SettingsInvalid, SettingsUnavailable, publish
-from heating_web.contract import ALARM_STATE, SERVICE_NAME, VERSIONS_PREFIX
+from heating_web.alarm_settings import AlarmSettings
+from heating_web.boost_settings import BoostSettings
+from heating_web.contract import ALARM_SETTINGS, ALARM_STATE, BOOST_SETTINGS, SERVICE_NAME, VERSIONS_PREFIX
 from heating_web.gpio import GPIO_ROOT, SysfsReader
 from heating_web.history_reader import MAX_HOURS, MAX_MINUTES, MAX_WINDOW_HOURS, MIN_MINUTES, HistoryReader, HistoryUnavailable
 from heating_web.io_state import IoView, utc_now
 from heating_web.journal import JournalError, read_journal
 from heating_web.live_state import ZoneLive, read_zone
+from heating_web.settings_file import SettingsInvalid, SettingsUnavailable, publish
 from heating_web.site import SiteName
 
 SERVICES = ("boiler_relay", "boiler_relay_v2", "boiler_relay_v2_shadow", "mqtt_bridge")
@@ -162,12 +164,13 @@ def unit_state(name):
 
 
 def create_app(zones, redis, own_version, unit_state=unit_state, read_journal=read_journal, web_dir=WEB_DIR,
-               boiler=None, gpio_root=GPIO_ROOT, clock=utc_now, history=None, site=None, alarms=None):
+               boiler=None, gpio_root=GPIO_ROOT, clock=utc_now, history=None, site=None, alarms=None, boost=None):
     app = FastAPI(title="heating_web")
     io_view = IoView(zones, boiler, SysfsReader(gpio_root), clock)
     history = history or HistoryReader()
     site = site or SiteName()
     alarms = alarms or AlarmSettings(zones)
+    boost = boost or BoostSettings(zones)
 
     def chosen(zone):
         if zone is None:
@@ -246,10 +249,31 @@ def create_app(zones, redis, own_version, unit_state=unit_state, read_journal=re
         except SettingsUnavailable as error:
             raise HTTPException(status_code=503, detail=f"alarm settings not saved: {error}")
         try:
-            publish(redis, settings)
+            publish(redis, ALARM_SETTINGS, settings)
         except RedisError as error:
             raise HTTPException(status_code=503, detail=f"saved, but redis did not take it yet: {error}")
         return alarm_view(settings)
+
+    def boost_view(settings):
+        return {"zones": boost.view(settings), "writable": boost.writable()}
+
+    @app.get("/api/boost")
+    def boost_settings():
+        return boost_view(boost.load())
+
+    @app.put("/api/boost")
+    def save_boost_settings(body: dict = Body(...)):
+        try:
+            settings = boost.save(body)
+        except SettingsInvalid as error:
+            raise HTTPException(status_code=422, detail=str(error))
+        except SettingsUnavailable as error:
+            raise HTTPException(status_code=503, detail=f"boost settings not saved: {error}")
+        try:
+            publish(redis, BOOST_SETTINGS, settings)
+        except RedisError as error:
+            raise HTTPException(status_code=503, detail=f"saved, but redis did not take it yet: {error}")
+        return boost_view(settings)
 
     @app.get("/api/services", response_model=List[ServiceState])
     def services():

@@ -3,10 +3,11 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from heating_web.alarm_settings import FILENAME, AlarmSettings, SettingsSync
+from heating_web.alarm_settings import FILENAME, AlarmSettings
 from heating_web.app import create_app
 from heating_web.contract import ALARM_SETTINGS, ALARM_STATE
 from heating_web.sampler import DATA_FOLDER
+from heating_web.settings_file import SettingsSync
 from heating_web.zones import Zone
 
 OWN_VERSION = {"version": "0.5.0", "commit": "abc1234", "time": "2025-11-07T12:00:00Z"}
@@ -165,7 +166,7 @@ def test_a_save_leaves_no_temporary_file(client, root):
 def test_the_sync_copies_the_file_into_a_redis_that_lost_it(store, redis_client):
   saved = store.save(body(stale_seconds=3600))
 
-  SettingsSync(redis_client, store).once()
+  SettingsSync(redis_client, store, ALARM_SETTINGS, "alarm settings").once()
 
   assert json.loads(redis_client.get(ALARM_SETTINGS)) == saved
 
@@ -174,13 +175,13 @@ def test_the_sync_repairs_a_redis_copy_that_differs(store, redis_client):
   saved = store.save(body(stale_seconds=3600))
   redis_client.set(ALARM_SETTINGS, json.dumps(DEFAULTS))
 
-  SettingsSync(redis_client, store).once()
+  SettingsSync(redis_client, store, ALARM_SETTINGS, "alarm settings").once()
 
   assert json.loads(redis_client.get(ALARM_SETTINGS)) == saved
 
 
 def test_the_sync_writes_nothing_when_there_is_no_file(store, redis_client):
-  SettingsSync(redis_client, store).once()
+  SettingsSync(redis_client, store, ALARM_SETTINGS, "alarm settings").once()
 
   assert redis_client.get(ALARM_SETTINGS) is None
 
@@ -195,4 +196,4 @@ def test_the_sync_survives_a_redis_failure(store, redis_client, monkeypatch):
 
   monkeypatch.setattr(redis_client, "get", fail)
 
-  SettingsSync(redis_client, store).once()
+  SettingsSync(redis_client, store, ALARM_SETTINGS, "alarm settings").once()

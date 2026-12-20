@@ -2,28 +2,16 @@ import json
 import logging
 import math
 import os
-import tempfile
-from threading import Event, Lock, Thread
+from threading import Lock
 
-from redis.exceptions import RedisError
-
-from heating_web.contract import ALARM_SETTINGS
 from heating_web.sampler import DATA_FOLDER, HISTORY_ROOT
+from heating_web.settings_file import SettingsInvalid, SettingsUnavailable, write_atomically
 
 log = logging.getLogger(__name__)
 
 FILENAME = "alarm_settings.json"
 DEFAULT_STALE_SECONDS = 7200
 DEFAULT_HEARTBEAT_SECONDS = 60
-SYNC_INTERVAL = 30
-
-
-class SettingsUnavailable(Exception):
-    pass
-
-
-class SettingsInvalid(Exception):
-    pass
 
 
 def number_or_none(value):
@@ -114,59 +102,8 @@ class AlarmSettings:
             raise SettingsUnavailable(f"{self.root} is not a mounted history card with a data folder")
         folder = os.path.dirname(self.path())
         with self.lock:
-            try:
-                handle, temporary = tempfile.mkstemp(dir=folder, prefix=FILENAME, suffix=".tmp")
-                with os.fdopen(handle, "w") as file:
-                    json.dump(settings, file)
-                    file.flush()
-                    os.fsync(file.fileno())
-                os.replace(temporary, self.path())
-            except OSError as error:
-                raise SettingsUnavailable(str(error))
+            write_atomically(folder, FILENAME, settings)
         return settings
 
     def exists(self):
         return os.path.isfile(self.path())
-
-
-def publish(redis, settings):
-    redis.set(ALARM_SETTINGS, json.dumps(settings))
-
-
-class SettingsSync:
-    def __init__(self, redis, store, interval=SYNC_INTERVAL):
-        self.redis = redis
-        self.store = store
-        self.interval = interval
-        self.stopping = Event()
-        self.thread = None
-        self.warned = False
-
-    def once(self):
-        if not self.store.exists():
-            return
-        settings = self.store.load()
-        try:
-            current = self.redis.get(ALARM_SETTINGS)
-            if current is None or json.loads(current) != settings:
-                publish(self.redis, settings)
-                log.info("copied the alarm settings into redis")
-            self.warned = False
-        except (RedisError, ValueError) as error:
-            if not self.warned:
-                self.warned = True
-                log.warning("could not copy the alarm settings into redis: %s", error)
-
-    def run(self):
-        while not self.stopping.is_set():
-            self.once()
-            self.stopping.wait(self.interval)
-
-    def start(self):
-        self.thread = Thread(target=self.run, name="alarm-settings-sync", daemon=True)
-        self.thread.start()
-
-    def stop(self):
-        self.stopping.set()
-        if self.thread is not None:
-            self.thread.join(timeout=5)

@@ -43,3 +43,14 @@ def test_the_page_names_itself_from_the_site_route_with_text_content():
   assert "/api/site" in script
   assert "document.title = name" in script
   assert "heading.textContent = name" in script
+
+
+def test_the_boost_page_does_not_call_fetch_itself():
+  assert "fetch(" not in (WEB / "boost.js").read_text()
+
+
+def test_the_boost_page_is_in_the_nav_and_has_a_section():
+  page = (WEB / "index.html").read_text()
+
+  assert 'href="#boost"' in page
+  assert 'id="view-boost"' in page

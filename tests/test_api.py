@@ -106,11 +106,11 @@ def test_services_lists_the_control_services_and_the_bridge(client, states):
   assert {item["name"]: item["state"] for item in response.json()}["boiler_relay"] == "failed"
 
 
-def test_the_only_write_route_is_the_alarm_settings(client):
+def test_the_only_write_routes_are_the_alarm_and_boost_settings(client):
   writes = {(route.path, method) for route in client.app.routes for method in getattr(route, "methods", set())
             if method not in {"GET", "HEAD", "OPTIONS"}}
 
-  assert writes == {("/api/alarms", "PUT")}
+  assert writes == {("/api/alarms", "PUT"), ("/api/boost", "PUT")}
 
 
 def test_versions_lists_every_service_key_and_its_own_entry(client, redis_client):

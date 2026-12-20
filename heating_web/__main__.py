@@ -6,11 +6,14 @@ import uvicorn
 from redis import Redis
 from redis.exceptions import RedisError
 
-from heating_web.alarm_settings import AlarmSettings, SettingsSync
+from heating_web.alarm_settings import AlarmSettings
 from heating_web.app import create_app
+from heating_web.boost_settings import BoostSettings
+from heating_web.contract import ALARM_SETTINGS, BOOST_SETTINGS
 from heating_web.gpio import GPIO_ROOT
 from heating_web.history_reader import HistoryReader
 from heating_web.sampler import HISTORY_ROOT, Sampler
+from heating_web.settings_file import SettingsSync
 from heating_web.site import DEFAULT_SITE_FILE, SiteName
 from heating_web.version import build_entry, describe, publish_version
 from heating_web.zones import DEFAULT_ZONES, ZonesError, load_config
@@ -55,15 +58,19 @@ def main(argv=None):
     sampler = Sampler(redis, config.zones, root=args.history_root, boiler=config.boiler, gpio_root=args.gpio_root)
     sampler.start()
     alarms = AlarmSettings(config.zones, args.history_root)
-    sync = SettingsSync(redis, alarms)
-    sync.start()
+    boost = BoostSettings(config.zones, args.history_root)
+    syncs = [SettingsSync(redis, alarms, ALARM_SETTINGS, "alarm settings"),
+             SettingsSync(redis, boost, BOOST_SETTINGS, "boost settings")]
+    for sync in syncs:
+        sync.start()
     try:
         uvicorn.run(create_app(config.zones, redis, entry, boiler=config.boiler, gpio_root=args.gpio_root,
                                history=HistoryReader(args.history_root),
-                               site=SiteName(args.site_file, config.site_name), alarms=alarms),
+                               site=SiteName(args.site_file, config.site_name), alarms=alarms, boost=boost),
                     host=args.host, port=args.port)
     finally:
-        sync.stop()
+        for sync in syncs:
+            sync.stop()
         sampler.stop()
     return 0
 

@@ -1,4 +1,5 @@
 import { startAlarms, stopAlarms } from "./alarms.js";
+import { startBoost, stopBoost } from "./boost.js";
 import { startLive, stopLive } from "./live.js";
 import { startCompare, stopCompare } from "./compare.js";
 import { startLogs, stopLogs } from "./logs.js";
@@ -12,6 +13,7 @@ const VIEWS = {
   logs: { root: document.getElementById("view-logs"), start: startLogs, stop: stopLogs },
   compare: { root: document.getElementById("view-compare"), start: startCompare, stop: stopCompare },
   alarms: { root: document.getElementById("view-alarms"), start: startAlarms, stop: stopAlarms },
+  boost: { root: document.getElementById("view-boost"), start: startBoost, stop: stopBoost },
 };
 const DEFAULT_VIEW = "live";
 const updated = document.getElementById("updated");

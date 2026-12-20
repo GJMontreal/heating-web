@@ -1,6 +1,6 @@
 # TODO
 
-The web service is a read-only API and the web interface it serves. It reads redis and writes only its own version key and its history database. It deploys and versions on its own, apart from `boiler-relay`.
+The web service is an API and the web interface it serves. It reads redis and writes its own version key, its history database and the alarm and boost settings. It deploys and versions on its own, apart from `boiler-relay`.
 
 ## The move
 
@@ -41,3 +41,4 @@ Moved from `boiler-relay/TODO.md`, step 3.
   - the electric relay's last command
 - [x] Show the electric relay's confirmed state on the Live page from the optional `confirmed`, `confirmed_time` and `confirmed_silent` fields. Check the field names against the parent contract when `boiler-relay` publishes them.
 - [ ] Alarms page: check it on the device. Save a setting with the card mounted, restart redis and see the 30 second sync restore `heating/alarm/settings`, and check the service user can write `alarm_settings.json` in the history data folder.
+- [ ] Boost page: check it on the device. Save a length with the card mounted, restart redis and see the 30 second sync restore `heating/boost/settings`, and check the service user can write `boost_settings.json` in the history data folder.
