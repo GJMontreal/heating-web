@@ -6,6 +6,7 @@ import uvicorn
 from redis import Redis
 from redis.exceptions import RedisError
 
+from heating_web.alarm_settings import AlarmSettings, SettingsSync
 from heating_web.app import create_app
 from heating_web.gpio import GPIO_ROOT
 from heating_web.history_reader import HistoryReader
@@ -53,12 +54,16 @@ def main(argv=None):
     announce(redis, entry)
     sampler = Sampler(redis, config.zones, root=args.history_root, boiler=config.boiler, gpio_root=args.gpio_root)
     sampler.start()
+    alarms = AlarmSettings(config.zones, args.history_root)
+    sync = SettingsSync(redis, alarms)
+    sync.start()
     try:
         uvicorn.run(create_app(config.zones, redis, entry, boiler=config.boiler, gpio_root=args.gpio_root,
                                history=HistoryReader(args.history_root),
-                               site=SiteName(args.site_file, config.site_name)),
+                               site=SiteName(args.site_file, config.site_name), alarms=alarms),
                     host=args.host, port=args.port)
     finally:
+        sync.stop()
         sampler.stop()
     return 0
 

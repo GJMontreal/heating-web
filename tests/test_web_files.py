@@ -27,10 +27,14 @@ def test_no_file_writes_markup_from_data(path):
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda path: path.name)
-def test_requests_are_get_only(path):
-  methods = re.findall(r"method:\s*\"(\w+)\"", path.read_text())
+def test_only_the_api_client_names_a_request_method(path):
+  methods = re.findall(r"request\(\s*\"(\w+)\"", path.read_text())
 
-  assert set(methods) <= {"GET"}
+  assert set(methods) <= ({"GET", "PUT"} if path.name == "api.js" else set())
+
+
+def test_the_alarm_page_does_not_call_fetch_itself():
+  assert "fetch(" not in (WEB / "alarms.js").read_text()
 
 
 def test_the_page_names_itself_from_the_site_route_with_text_content():

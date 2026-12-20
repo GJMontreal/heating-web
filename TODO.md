@@ -40,3 +40,4 @@ Moved from `boiler-relay/TODO.md`, step 3.
   - sensor battery and humidity
   - the electric relay's last command
 - [x] Show the electric relay's confirmed state on the Live page from the optional `confirmed`, `confirmed_time` and `confirmed_silent` fields. Check the field names against the parent contract when `boiler-relay` publishes them.
+- [ ] Alarms page: check it on the device. Save a setting with the card mounted, restart redis and see the 30 second sync restore `heating/alarm/settings`, and check the service user can write `alarm_settings.json` in the history data folder.

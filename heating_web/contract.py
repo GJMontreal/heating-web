@@ -5,3 +5,5 @@ STALE_AFTER = 2 * 60 * 60
 CONTROL_VALUE = "control_value"
 VERSIONS_PREFIX = "heating/versions/"
 SERVICE_NAME = "heating-web"
+ALARM_SETTINGS = "heating/alarm/settings"
+ALARM_STATE = "heating/alarm/state"

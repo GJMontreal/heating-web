@@ -190,3 +190,4 @@ svg .cross { stroke: var(--axis); stroke-width: 1; }
 .profile-history li { margin-bottom: 6px; }
 .warn-text { color: var(--ink); font-weight: 600; }
 .kv dd .status { margin-left: 8px; }
+.toolbar input[type="number"], .history-table input[type="number"] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; width: 7em; }

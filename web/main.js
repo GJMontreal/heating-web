@@ -1,3 +1,4 @@
+import { startAlarms, stopAlarms } from "./alarms.js";
 import { startLive, stopLive } from "./live.js";
 import { startCompare, stopCompare } from "./compare.js";
 import { startLogs, stopLogs } from "./logs.js";
@@ -10,6 +11,7 @@ const VIEWS = {
   trends: { root: document.getElementById("view-trends"), start: startTrends, stop: stopTrends },
   logs: { root: document.getElementById("view-logs"), start: startLogs, stop: stopLogs },
   compare: { root: document.getElementById("view-compare"), start: startCompare, stop: stopCompare },
+  alarms: { root: document.getElementById("view-alarms"), start: startAlarms, stop: stopAlarms },
 };
 const DEFAULT_VIEW = "live";
 const updated = document.getElementById("updated");

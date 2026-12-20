@@ -3,12 +3,13 @@ from json import loads
 from pathlib import Path
 from typing import List, Optional, Union
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from redis.exceptions import RedisError
 
-from heating_web.contract import SERVICE_NAME, VERSIONS_PREFIX
+from heating_web.alarm_settings import AlarmSettings, SettingsInvalid, SettingsUnavailable, publish
+from heating_web.contract import ALARM_STATE, SERVICE_NAME, VERSIONS_PREFIX
 from heating_web.gpio import GPIO_ROOT, SysfsReader
 from heating_web.history_reader import MAX_HOURS, MAX_MINUTES, MAX_WINDOW_HOURS, MIN_MINUTES, HistoryReader, HistoryUnavailable
 from heating_web.io_state import IoView, utc_now
@@ -154,11 +155,12 @@ def unit_state(name):
 
 
 def create_app(zones, redis, own_version, unit_state=unit_state, read_journal=read_journal, web_dir=WEB_DIR,
-               boiler=None, gpio_root=GPIO_ROOT, clock=utc_now, history=None, site=None):
+               boiler=None, gpio_root=GPIO_ROOT, clock=utc_now, history=None, site=None, alarms=None):
     app = FastAPI(title="heating_web")
     io_view = IoView(zones, boiler, SysfsReader(gpio_root), clock)
     history = history or HistoryReader()
     site = site or SiteName()
+    alarms = alarms or AlarmSettings(zones)
 
     def chosen(zone):
         if zone is None:
@@ -213,6 +215,34 @@ def create_app(zones, redis, own_version, unit_state=unit_state, read_journal=re
     @app.get("/api/site", response_model=SiteState)
     def site_name():
         return SiteState(site_name=site.name())
+
+    def read_alarm_state():
+        try:
+            data = loads(redis.get(ALARM_STATE))
+        except (RedisError, TypeError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    def alarm_view(settings):
+        return {"settings": settings, "state": read_alarm_state(), "writable": alarms.writable()}
+
+    @app.get("/api/alarms")
+    def alarm_settings():
+        return alarm_view(alarms.load())
+
+    @app.put("/api/alarms")
+    def save_alarm_settings(body: dict = Body(...)):
+        try:
+            settings = alarms.save(body)
+        except SettingsInvalid as error:
+            raise HTTPException(status_code=422, detail=str(error))
+        except SettingsUnavailable as error:
+            raise HTTPException(status_code=503, detail=f"alarm settings not saved: {error}")
+        try:
+            publish(redis, settings)
+        except RedisError as error:
+            raise HTTPException(status_code=503, detail=f"saved, but redis did not take it yet: {error}")
+        return alarm_view(settings)
 
     @app.get("/api/services", response_model=List[ServiceState])
     def services():
