@@ -12,6 +12,8 @@ let onUpdated = null;
 let banner = null;
 let form = null;
 let message = null;
+let saving = false;
+let pending = null;
 
 function number(value) {
   return el("input", { attrs: { type: "number", step: "any", value: value === null ? "" : String(value) } });
@@ -43,16 +45,19 @@ function buildForm(settings, writable) {
       el("td", { className: "num" }, [high]),
     ]) };
   });
-  const save = el("button", { className: "chip", text: "Save", attrs: { type: "button" } });
-  save.disabled = !writable;
-  save.addEventListener("click", () => submit({ stale, heartbeat, rows }));
+  const fields = { stale, heartbeat, rows };
+  const inputs = [stale, heartbeat, ...rows.flatMap((entry) => [entry.alarm, entry.low, entry.high])];
+  for (const input of inputs) {
+    input.disabled = !writable;
+    input.addEventListener("change", () => submit(fields));
+  }
   const table = el("table", { className: "history-table" }, [
     el("thead", {}, [el("tr", {}, [el("th", { text: "Zone" }), el("th", { text: "Alarm" }),
       el("th", { className: "num", text: "Lowest °C" }), el("th", { className: "num", text: "Highest °C" })])]),
     el("tbody", {}, rows.map((entry) => entry.row)),
   ]);
   const notes = [
-    el("p", { className: "muted note", text: "A zone with Alarm off raises no stale or range alarm. An empty limit means no limit. The controller heartbeat always raises an alarm." }),
+    el("p", { className: "muted note", text: "Changes save as you make them. A zone with Alarm off raises no stale or range alarm. An empty limit means no limit. The controller heartbeat always raises an alarm." }),
   ];
   if (!writable) notes.push(el("p", { className: "muted note", text: "The history card is not mounted, so settings cannot be saved.", attrs: { role: "alert" } }));
   return el("div", { className: "card" }, [
@@ -61,7 +66,7 @@ function buildForm(settings, writable) {
       el("label", {}, ["Reading is stale after (minutes)", stale]),
       el("label", {}, ["Heartbeat is stale after (seconds)", heartbeat]),
     ]),
-    table, ...notes, el("div", { className: "toolbar" }, [save]),
+    table, ...notes,
   ]);
 }
 
@@ -72,6 +77,11 @@ function collect({ stale, heartbeat, rows }) {
 }
 
 async function submit(fields) {
+  if (saving) {
+    pending = fields;
+    return;
+  }
+  saving = true;
   message.textContent = "Saving";
   try {
     const result = await put("/api/alarms", collect(fields));
@@ -79,6 +89,12 @@ async function submit(fields) {
     banner.replaceChildren(...bannerNodes(result.state));
   } catch (error) {
     message.textContent = `Not saved: ${error.message}`;
+  }
+  saving = false;
+  if (pending !== null) {
+    const next = pending;
+    pending = null;
+    submit(next);
   }
 }
 

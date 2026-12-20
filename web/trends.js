@@ -4,6 +4,7 @@ import { legend, lineChart, sparkline, stateStrips, temperatureModel } from "./c
 import { liveController } from "./controller.js";
 import { el } from "./dom.js";
 import { clock, temperature } from "./format.js";
+import { problemWith } from "./window.js";
 
 const REFRESH_MS = 60000;
 const RANGES = [
@@ -27,7 +28,6 @@ let data = null;
 let services = null;
 let failure = null;
 const state = { zone: null, range: "24 hours", from: "", to: "", window: null, problem: null };
-let rangeChips = [];
 
 function localInput(seconds) {
   const date = new Date(seconds * 1000 - new Date(seconds * 1000).getTimezoneOffset() * 60000);
@@ -38,38 +38,29 @@ function windowParams() {
   return state.range === null ? { start: state.window.start, end: state.window.end } : RANGES.find(([text]) => text === state.range)[1];
 }
 
-function applyWindow() {
-  const start = Date.parse(state.from) / 1000;
-  const end = Date.parse(state.to) / 1000;
-  if (Number.isNaN(start) || Number.isNaN(end)) {
-    state.problem = "Choose a start and an end.";
-  } else if (end <= start) {
-    state.problem = "The end must be after the start.";
-  } else if (end - start < 300 || end - start > 168 * 3600) {
-    state.problem = "The window must be 5 minutes to 7 days long.";
-  } else {
-    state.problem = null;
-    state.window = { start, end };
-    state.range = null;
-    load();
+function changeWindow(key, value) {
+  const candidate = { from: state.from, to: state.to, [key]: value };
+  const problem = problemWith(candidate.from, candidate.to);
+  if (problem !== null) {
+    state.problem = `${problem} The ${key === "from" ? "start" : "end"} is back to its last valid value.`;
+    render();
     return;
   }
-  render();
+  state.problem = null;
+  state.from = candidate.from;
+  state.to = candidate.to;
+  state.window = { start: Date.parse(candidate.from) / 1000, end: Date.parse(candidate.to) / 1000 };
+  state.range = null;
+  load();
 }
 
 function windowControls() {
   const field = (text, key) => {
     const input = el("input", { attrs: { type: "datetime-local", value: state[key], "aria-label": text } });
-    input.addEventListener("input", () => {
-      state[key] = input.value;
-      state.range = null;
-      for (const node of rangeChips) node.setAttribute("aria-pressed", "false");
-    });
+    input.addEventListener("change", () => changeWindow(key, input.value));
     return el("label", {}, [el("span", { text }), input]);
   };
-  const apply = el("button", { className: "chip", text: "Show", attrs: { type: "button" } });
-  apply.addEventListener("click", applyWindow);
-  const nodes = [field("From", "from"), field("To", "to"), apply];
+  const nodes = [field("From", "from"), field("To", "to")];
   if (state.problem !== null) nodes.push(el("span", { className: "muted", text: state.problem, attrs: { role: "alert" } }));
   return nodes;
 }
@@ -200,10 +191,9 @@ function render() {
   if (data === null) return;
   if (state.zone === null || !data.zones.some((zone) => zone.name === state.zone)) state.zone = data.zones.length ? data.zones[0].name : null;
   const zone = data.zones.find((entry) => entry.name === state.zone);
-  rangeChips = RANGES.map(([text]) => chip(text, text === state.range, () => { state.range = text; state.problem = null; load(); }));
   const toolbar = el("div", { className: "toolbar" }, [
     el("span", { className: "label", text: "Range" }),
-    ...rangeChips,
+    ...RANGES.map(([text]) => chip(text, text === state.range, () => { state.range = text; state.problem = null; load(); })),
     el("span", { className: "sep" }),
     ...windowControls(),
   ]);
