@@ -13,6 +13,7 @@ const RANGES = [
   ["24 hours", { hours: 24 }],
   ["7 days", { hours: 168 }],
 ];
+const CUSTOM = "Custom";
 const SERIES = ["temp", "target", "ctl", "sh_ctl", "hc", "sh_state", "out", "sw"];
 const POINTS = 360;
 const TABLE_ROWS = 24;
@@ -27,7 +28,63 @@ let loading = false;
 let data = null;
 let services = null;
 let failure = null;
-const state = { zone: null, range: "24 hours", table: false };
+const state = { zone: null, range: "24 hours", table: false, from: "", to: "", window: null, problem: null };
+
+function localInput(seconds) {
+  const date = new Date(seconds * 1000 - new Date(seconds * 1000).getTimezoneOffset() * 60000);
+  return date.toISOString().slice(0, 16);
+}
+
+function windowParams() {
+  return state.range === CUSTOM ? { start: state.window.start, end: state.window.end } : RANGES.find(([text]) => text === state.range)[1];
+}
+
+function applyWindow() {
+  const start = Date.parse(state.from) / 1000;
+  const end = Date.parse(state.to) / 1000;
+  if (Number.isNaN(start) || Number.isNaN(end)) {
+    state.problem = "Choose a start and an end.";
+  } else if (end <= start) {
+    state.problem = "The end must be after the start.";
+  } else if (end - start < 300 || end - start > 168 * 3600) {
+    state.problem = "The window must be 5 minutes to 7 days long.";
+  } else {
+    state.problem = null;
+    state.window = { start, end };
+    state.range = CUSTOM;
+    load();
+    return;
+  }
+  render();
+}
+
+function pickCustom() {
+  if (state.window === null) {
+    const end = Math.floor(Date.now() / 1000);
+    state.from = localInput(end - 6 * 3600);
+    state.to = localInput(end);
+  }
+  state.range = CUSTOM;
+  state.problem = null;
+  if (state.window === null) {
+    applyWindow();
+  } else {
+    load();
+  }
+}
+
+function windowControls() {
+  const field = (text, key) => {
+    const input = el("input", { attrs: { type: "datetime-local", value: state[key] } });
+    input.addEventListener("input", () => { state[key] = input.value; });
+    return el("label", {}, [el("span", { text }), input]);
+  };
+  const apply = el("button", { className: "chip", text: "Show", attrs: { type: "button" } });
+  apply.addEventListener("click", applyWindow);
+  const nodes = [field("From", "from"), field("To", "to"), apply];
+  if (state.problem !== null) nodes.push(el("span", { className: "muted", text: state.problem, attrs: { role: "alert" } }));
+  return nodes;
+}
 
 function chip(text, pressed, onClick) {
   const node = el("button", { className: "chip", text, attrs: { type: "button", "aria-pressed": String(pressed) } });
@@ -175,7 +232,9 @@ function render() {
   const zone = data.zones.find((entry) => entry.name === state.zone);
   const toolbar = el("div", { className: "toolbar" }, [
     el("span", { className: "label", text: "Range" }),
-    ...RANGES.map(([text]) => chip(text, text === state.range, () => { state.range = text; load(); })),
+    ...RANGES.map(([text]) => chip(text, text === state.range, () => { state.range = text; state.problem = null; load(); })),
+    chip(CUSTOM, state.range === CUSTOM, pickCustom),
+    ...(state.range === CUSTOM ? windowControls() : []),
     el("span", { className: "sep" }),
     chip("Table view", state.table, () => { state.table = !state.table; render(); }),
   ]);
@@ -202,7 +261,7 @@ async function load() {
   loading = true;
   try {
     const [history, serviceResult] = await Promise.all([
-      get("/api/history", { ...RANGES.find(([text]) => text === state.range)[1], points: POINTS }),
+      get("/api/history", { ...windowParams(), points: POINTS }),
       get("/api/services").catch(() => null),
     ]);
     data = expand(history);
@@ -231,7 +290,7 @@ export function startTrends(container, updated) {
   onUpdated = updated;
   load();
   timer = setInterval(() => {
-    if (!document.hidden) load();
+    if (!document.hidden && state.range !== CUSTOM) load();
   }, REFRESH_MS);
 }
 

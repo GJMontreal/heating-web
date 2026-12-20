@@ -118,6 +118,38 @@ def test_only_samples_inside_the_range_are_returned(client, history):
   assert zone["ctl"] == [0.2, 0.2]
 
 
+def test_a_start_and_end_return_only_that_window(client, history):
+  fill(history, NOW - 7200, 2, ctl=0.1)
+  fill(history, NOW - 3600, 2, ctl=0.2)
+  fill(history, NOW - 100, 2, ctl=0.3)
+
+  data = history_of(client, start=NOW - 4000, end=NOW - 3000)
+
+  assert data["start"] == NOW - 4000 and data["end"] == NOW - 3000
+  assert by_name(data)["Bedrooms"]["ctl"] == [0.2, 0.2]
+
+
+def test_a_start_without_an_end_runs_to_now(client, history):
+  fill(history, NOW - 100, 2, ctl=0.3)
+
+  data = history_of(client, start=NOW - 600)
+
+  assert data["end"] == NOW
+  assert by_name(data)["Bedrooms"]["ctl"] == [0.3, 0.3]
+
+
+@pytest.mark.parametrize("params", [
+  {"end": NOW},
+  {"start": NOW - 3600, "hours": 1},
+  {"start": NOW - 3600, "minutes": 60},
+  {"start": NOW, "end": NOW - 3600},
+  {"start": NOW - 60, "end": NOW},
+  {"start": NOW - 169 * 3600, "end": NOW},
+])
+def test_a_bad_window_is_a_422(client, params):
+  assert client.get("/api/history", params=params).status_code == 422
+
+
 def test_a_long_range_is_downsampled_to_about_the_requested_points(client, history):
   fill(history, NOW - 6 * 3600, 2160, ctl=lambda i: (i % 10) / 10)
 

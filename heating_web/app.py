@@ -182,12 +182,24 @@ def create_app(zones, redis, own_version, unit_state=unit_state, read_journal=re
     @app.get("/api/history")
     def history_series(zone: Optional[str] = None, hours: Optional[int] = Query(None, ge=1, le=MAX_HOURS),
                        minutes: Optional[int] = Query(None, ge=MIN_MINUTES, le=MAX_MINUTES),
+                       start: Optional[int] = Query(None, ge=0), end: Optional[int] = Query(None, ge=0),
                        points: int = Query(360, ge=10, le=1000)):
         if hours is not None and minutes is not None:
             raise HTTPException(status_code=422, detail="give hours or minutes, not both")
-        seconds = minutes * 60 if minutes is not None else (24 if hours is None else hours) * 3600
+        if start is None and end is not None:
+            raise HTTPException(status_code=422, detail="end needs start")
+        if start is not None:
+            if hours is not None or minutes is not None:
+                raise HTTPException(status_code=422, detail="give start and end, or hours or minutes, not both")
+            if end is None:
+                end = int(history.epoch())
+            if not MIN_MINUTES * 60 <= end - start <= MAX_HOURS * 3600:
+                raise HTTPException(status_code=422, detail=f"the window must be {MIN_MINUTES} minutes to {MAX_HOURS} hours long")
+            seconds = end - start
+        else:
+            seconds = minutes * 60 if minutes is not None else (24 if hours is None else hours) * 3600
         try:
-            return history.series(chosen(zone), seconds, points)
+            return history.series(chosen(zone), seconds, points, end)
         except HistoryUnavailable as error:
             raise unavailable(error)
 

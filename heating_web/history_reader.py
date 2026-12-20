@@ -151,8 +151,8 @@ class HistoryReader:
         before = connection.execute(READING_BEFORE_SQL, arguments).fetchall()
         return before + connection.execute(READINGS_SQL, arguments).fetchall()
 
-    def series(self, zones, seconds, points):
-        end = int(self.epoch())
+    def series(self, zones, seconds, points, end=None):
+        end = int(self.epoch()) if end is None else end
         begin = end - seconds
         bucket = 1 if end - begin <= points * RAW_INTERVAL else math.ceil((end - begin) / points)
 
