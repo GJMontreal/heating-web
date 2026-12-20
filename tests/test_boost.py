@@ -43,6 +43,7 @@ def sync(redis_client, store):
 
 def test_a_fresh_install_lists_every_zone_with_no_minutes(client):
   assert client.get("/api/boost").json() == {
+    "default_minutes": None,
     "zones": [{"sensor_path": "/home/sensors/b", "name": "Bedrooms", "minutes": None},
               {"sensor_path": "/home/sensors/s", "name": "Stairwell", "minutes": None}],
     "writable": True}
@@ -208,3 +209,78 @@ def test_the_sync_thread_restores_a_lost_key(store, redis_client):
     thread.stop()
 
   assert json.loads(redis_client.get(BOOST_SETTINGS)) == saved
+
+
+def test_a_default_is_saved_returned_stored_and_copied_into_redis(client, redis_client, root):
+  settings = {"default_minutes": 45, "zones": {"/home/sensors/s": {"minutes": 90}}}
+
+  response = client.put("/api/boost", json=settings)
+
+  assert response.status_code == 200
+  assert response.json()["default_minutes"] == 45
+  assert [zone["minutes"] for zone in response.json()["zones"]] == [None, 90]
+  assert json.loads((root / DATA_FOLDER / FILENAME).read_text()) == settings
+  assert json.loads(redis_client.get(BOOST_SETTINGS)) == settings
+  assert client.get("/api/boost").json()["default_minutes"] == 45
+
+
+@pytest.mark.parametrize("body", [{"zones": {}}, {"default_minutes": None, "zones": {}}, {}])
+def test_a_body_without_a_default_clears_it_and_the_key_is_absent(client, redis_client, root, body):
+  client.put("/api/boost", json={"default_minutes": 45, "zones": {}})
+
+  response = client.put("/api/boost", json=body)
+
+  assert response.json()["default_minutes"] is None
+  assert json.loads((root / DATA_FOLDER / FILENAME).read_text()) == {"zones": {}}
+  assert json.loads(redis_client.get(BOOST_SETTINGS)) == {"zones": {}}
+
+
+def test_a_default_alone_is_accepted(client):
+  assert client.put("/api/boost", json={"default_minutes": 30}).json()["default_minutes"] == 30
+
+
+@pytest.mark.parametrize("minutes", [4, 241, 0, -5, 7.5, "60", True, False, [30]])
+def test_an_invalid_default_is_a_422_and_changes_nothing(client, redis_client, root, minutes):
+  response = client.put("/api/boost", json={"default_minutes": minutes, "zones": {}})
+
+  assert response.status_code == 422
+  assert redis_client.get(BOOST_SETTINGS) is None
+  assert not (root / DATA_FOLDER / FILENAME).exists()
+
+
+def test_the_default_limits_are_accepted(client):
+  assert client.put("/api/boost", json={"default_minutes": 5}).status_code == 200
+  assert client.put("/api/boost", json={"default_minutes": 240}).status_code == 200
+
+
+def test_a_file_without_a_default_loads_as_before(client, root):
+  (root / DATA_FOLDER / FILENAME).write_text(json.dumps({"zones": {"/home/sensors/b": {"minutes": 45}}}))
+
+  body = client.get("/api/boost").json()
+
+  assert body["default_minutes"] is None
+  assert [zone["minutes"] for zone in body["zones"]] == [45, None]
+
+
+def test_a_file_with_a_default_loads_it(client, root):
+  (root / DATA_FOLDER / FILENAME).write_text(json.dumps({"default_minutes": 20, "zones": {}}))
+
+  assert client.get("/api/boost").json()["default_minutes"] == 20
+
+
+def test_a_file_with_an_invalid_default_reads_as_no_settings(client, root):
+  (root / DATA_FOLDER / FILENAME).write_text(json.dumps({"default_minutes": 999, "zones": {"/home/sensors/b": {"minutes": 45}}}))
+
+  body = client.get("/api/boost").json()
+
+  assert body["default_minutes"] is None
+  assert [zone["minutes"] for zone in body["zones"]] == [None, None]
+
+
+def test_the_sync_copies_the_default_too(store, redis_client):
+  saved = store.save({"default_minutes": 25, "zones": {"/home/sensors/b": {"minutes": 30}}})
+
+  sync(redis_client, store).once()
+
+  assert json.loads(redis_client.get(BOOST_SETTINGS)) == saved
+  assert json.loads(redis_client.get(BOOST_SETTINGS))["default_minutes"] == 25

@@ -6,15 +6,16 @@ export function problemWith(text) {
   if (trimmed === "") return null;
   const value = Number(trimmed);
   if (!Number.isInteger(value) || value < MIN_MINUTES || value > MAX_MINUTES) {
-    return `The boost length must be a whole number from ${MIN_MINUTES} to ${MAX_MINUTES} minutes, or empty for the default.`;
+    return `The boost length must be a whole number from ${MIN_MINUTES} to ${MAX_MINUTES} minutes, or empty.`;
   }
   return null;
 }
 
-export function payload(entries) {
+export function payload(defaultText, entries) {
   const zones = {};
   for (const { sensorPath, text } of entries) {
     if (text.trim() !== "") zones[sensorPath] = { minutes: Number(text.trim()) };
   }
-  return { zones };
+  if (defaultText.trim() === "") return { zones };
+  return { default_minutes: Number(defaultText.trim()), zones };
 }

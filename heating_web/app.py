@@ -255,7 +255,7 @@ def create_app(zones, redis, own_version, unit_state=unit_state, read_journal=re
         return alarm_view(settings)
 
     def boost_view(settings):
-        return {"zones": boost.view(settings), "writable": boost.writable()}
+        return {"default_minutes": boost.default_minutes(settings), "zones": boost.view(settings), "writable": boost.writable()}
 
     @app.get("/api/boost")
     def boost_settings():

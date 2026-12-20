@@ -28,5 +28,15 @@ test("a fraction or text is refused", () => {
 test("the payload leaves out a zone with an empty field", () => {
   const entries = [{ sensorPath: "/a", text: "45" }, { sensorPath: "/b", text: "" }, { sensorPath: "/c", text: " 90 " }];
 
-  assert.deepEqual(payload(entries), { zones: { "/a": { minutes: 45 }, "/c": { minutes: 90 } } });
+  assert.deepEqual(payload("", entries), { zones: { "/a": { minutes: 45 }, "/c": { minutes: 90 } } });
+});
+
+test("the payload carries the default beside the zones", () => {
+  const entries = [{ sensorPath: "/a", text: "" }, { sensorPath: "/b", text: "20" }];
+
+  assert.deepEqual(payload(" 45 ", entries), { default_minutes: 45, zones: { "/b": { minutes: 20 } } });
+});
+
+test("an empty default leaves the key out", () => {
+  assert.deepEqual(payload("  ", []), { zones: {} });
 });

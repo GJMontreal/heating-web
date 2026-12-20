@@ -54,3 +54,10 @@ def test_the_boost_page_is_in_the_nav_and_has_a_section():
 
   assert 'href="#boost"' in page
   assert 'id="view-boost"' in page
+
+
+def test_the_boost_page_sends_the_default_and_the_zones_in_one_payload():
+  script = (WEB / "boost.js").read_text()
+
+  assert "payload(defaultRow.input.value, entries)" in script
+  assert 'put("/api/boost"' in script

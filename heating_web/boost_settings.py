@@ -34,7 +34,11 @@ def validated(data, zones):
         if not isinstance(entry, dict):
             raise SettingsInvalid(f"{path} must be an object")
         result[path] = {"minutes": minutes_value(entry.get("minutes"), path)}
-    return {"zones": result}
+    settings = {"zones": result}
+    default = data.get("default_minutes")
+    if default is not None:
+        settings = {"default_minutes": minutes_value(default, "default_minutes"), "zones": result}
+    return settings
 
 
 class BoostSettings:
@@ -64,6 +68,8 @@ class BoostSettings:
             return {"zones": {}}
         known = {zone.sensor_path for zone in self.zones}
         kept = {"zones": {path: entry for path, entry in data["zones"].items() if path in known}}
+        if "default_minutes" in data:
+            kept["default_minutes"] = data["default_minutes"]
         try:
             return validated(kept, self.zones)
         except SettingsInvalid as error:
@@ -80,6 +86,9 @@ class BoostSettings:
 
     def exists(self):
         return os.path.isfile(self.path())
+
+    def default_minutes(self, settings):
+        return settings.get("default_minutes")
 
     def view(self, settings):
         return [{"sensor_path": zone.sensor_path, "name": zone.name,
