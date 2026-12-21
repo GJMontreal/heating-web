@@ -133,14 +133,14 @@ function temperatureCard(zone) {
     legend([[BLUE, "Temperature"], [GRAY, "Target"]]),
     box,
   ]);
-  return { card, draw: () => {
+  return { card, draw: (height) => {
     const present = zone.temp.concat(zone.target, zone.model.knots.filter((knot) => knot[0] >= data.start).map((knot) => knot[1])).filter((value) => value !== null);
     if (present.length === 0) {
       box.replaceChildren(el("div", { className: "empty", text: "No temperature readings in this range." }));
       return;
     }
     lineChart(box, {
-      label: `${zone.name} temperature and target`, times: zone.t, bucket: data.bucket_seconds, start: data.start, end: data.end,
+      height, label: `${zone.name} temperature and target`, times: zone.t, bucket: data.bucket_seconds, start: data.start, end: data.end,
       yMin: Math.floor(Math.min(...present) - 0.5), yMax: Math.ceil(Math.max(...present) + 0.5),
       series: [
         { name: "Temperature", color: BLUE, values: zone.temp, fmt: tempText, smooth: true, model: zone.model, fmtKnot: reportText },
@@ -182,6 +182,18 @@ function heatingCard(zone) {
   } };
 }
 
+function fillHeight(shorter, taller) {
+  const svgNode = shorter.card.querySelector(".chart svg");
+  if (svgNode === null || shorter.card.offsetTop !== taller.card.offsetTop) return;
+  shorter.card.style.alignSelf = "start";
+  const gap = taller.card.offsetHeight - shorter.card.offsetHeight;
+  shorter.card.style.alignSelf = "";
+  if (gap <= 0) return;
+  const view = svgNode.viewBox.baseVal;
+  const units = view.height + gap * view.width / svgNode.clientWidth;
+  shorter.draw(units);
+}
+
 function render() {
   if (root === null) return;
   if (failure !== null) {
@@ -206,6 +218,7 @@ function render() {
     root.replaceChildren(...nodes);
     temperaturePart.draw();
     heatingPart.draw();
+    fillHeight(temperaturePart, heatingPart);
     return;
   }
   root.replaceChildren(...nodes);
