@@ -48,6 +48,23 @@ test("the series is named Outside and draws a curve through the observations", (
   assert.equal(series.fmt, tempText);
 });
 
+const reported = (value, time) => `${value}, reported ${time}`;
+const knotText = (observations) =>
+  outsideSeries({ times: [0, 10], observations, bucket: 10, end: 10, fmt: tempText, fmtKnot: reported }).fmtKnot;
+
+test("the knot text ends with the station name of that observation", () => {
+  const fmtKnot = knotText({ t: [0, 10], v: [-2.6, -2.4], s: ["McTavish", "Atwater"] });
+
+  assert.equal(fmtKnot(-2.6, 0), "-2.6, reported 0, McTavish");
+  assert.equal(fmtKnot(-2.4, 10), "-2.4, reported 10, Atwater");
+});
+
+test("a null, empty or missing station adds nothing", () => {
+  assert.equal(knotText({ t: [0, 10], v: [1, 2], s: [null, "A"] })(1, 0), "1, reported 0");
+  assert.equal(knotText({ t: [0, 10], v: [1, 2], s: ["", "A"] })(1, 0), "1, reported 0");
+  assert.equal(knotText({ t: [0, 10], v: [1, 2] })(1, 0), "1, reported 0");
+});
+
 test("the series draws no marker for each observation", () => {
   const series = build([0, 10, 20], { t: [0, 10, 20], v: [1, 2, 3] });
 

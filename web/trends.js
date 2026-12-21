@@ -126,7 +126,7 @@ function expand(history) {
   for (const zone of history.zones) {
     zone.t = history.t;
     zone.readings = zone.readings || { t: [], v: [] };
-    zone.outside = outsideSeries({ times: history.t, observations: history.outside || { t: [], v: [] }, bucket: history.bucket_seconds, end: history.end, fmt: tempText, fmtKnot: reportText });
+    zone.outside = outsideSeries({ times: history.t, observations: history.outside || { t: [], v: [], s: [] }, bucket: history.bucket_seconds, end: history.end, fmt: tempText, fmtKnot: reportText });
     for (const name of SERIES) if (zone[name].length === 0) zone[name] = blank();
   }
   for (const zone of history.zones) {

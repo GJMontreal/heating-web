@@ -80,7 +80,12 @@ def outside_of(redis):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return None
     observed = epoch_of(payload.get("time"))
-    return None if observed is None else (observed, float(value))
+    if observed is None:
+        return None
+    station = payload.get("station")
+    if not isinstance(station, str) or not station:
+        station = None
+    return (observed, float(value), station)
 
 
 def sample_values(zone):

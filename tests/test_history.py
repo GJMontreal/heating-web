@@ -420,6 +420,28 @@ def test_an_outside_observation_is_stored_once_per_time(history):
   assert rows(history, "SELECT ts, value FROM outside ORDER BY ts") == [(NOW, -4.5), (NOW + 600, -4.2)]
 
 
+def test_an_outside_observation_stores_its_station_or_null(history):
+  history.add_outside(NOW, -4.5, "McTavish")
+  history.add_outside(NOW + 600, -4.2)
+
+  assert rows(history, "SELECT ts, station FROM outside ORDER BY ts") == [(NOW, "McTavish"), (NOW + 600, None)]
+
+
+def test_an_outside_table_without_the_station_column_gains_it_and_keeps_its_rows(tmp_path):
+  path = str(tmp_path / "old.sqlite3")
+  connection = sqlite3.connect(path)
+  connection.execute("CREATE TABLE outside (ts INTEGER PRIMARY KEY, value REAL NOT NULL)")
+  connection.execute("INSERT INTO outside (ts, value) VALUES (?, -3.0)", (NOW - 100,))
+  connection.commit()
+  connection.close()
+
+  migrated = History(path)
+  migrated.add_outside(NOW, -4.5, "McTavish")
+
+  assert rows(migrated, "SELECT ts, value, station FROM outside ORDER BY ts") == [(NOW - 100, -3.0, None), (NOW, -4.5, "McTavish")]
+  migrated.close()
+
+
 def test_outside_observations_are_pruned_with_the_windows(history):
   history.add_outside(NOW - WINDOW_RETENTION - 10, -9.0)
   history.add_outside(NOW - 10, -4.5)

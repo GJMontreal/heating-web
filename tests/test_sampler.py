@@ -574,9 +574,9 @@ def test_a_restart_does_not_record_the_same_report_again(redis_client, root, clo
 OUTSIDE = "heating/outside/temperature"
 
 
-def observation(value=-4.5, observed=1_799_999_000, units="C"):
+def observation(value=-4.5, observed=1_799_999_000, units="C", **extra):
   observed_at = datetime.fromtimestamp(observed, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-  return json.dumps({"value": value, "units": units, "time": observed_at})
+  return json.dumps({"value": value, "units": units, "time": observed_at, **extra})
 
 
 def cycle_and_commit(sampler, clock):
@@ -591,6 +591,23 @@ def test_a_new_outside_observation_is_recorded_under_its_observation_time(sample
   cycle_and_commit(sampler, clock)
 
   assert stored(root, "SELECT ts, value FROM outside") == [(1_799_999_000, -4.5)]
+
+
+def test_an_outside_observation_is_recorded_with_its_station_name(sampler, redis_client, root, clock):
+  redis_client.set(OUTSIDE, observation(-4.5, 1_799_999_000, station="McTavish"))
+
+  cycle_and_commit(sampler, clock)
+
+  assert stored(root, "SELECT ts, value, station FROM outside") == [(1_799_999_000, -4.5, "McTavish")]
+
+
+@pytest.mark.parametrize("extra", [{}, {"station": ""}, {"station": 7}, {"station": None}, {"station": ["a"]}])
+def test_an_absent_or_unusable_station_is_recorded_as_null(sampler, redis_client, root, clock, extra):
+  redis_client.set(OUTSIDE, observation(-4.5, 1_799_999_000, **extra))
+
+  cycle_and_commit(sampler, clock)
+
+  assert stored(root, "SELECT ts, value, station FROM outside") == [(1_799_999_000, -4.5, None)]
 
 
 def test_the_same_observation_is_recorded_once_across_cycles_and_a_reopen(sampler, redis_client, root, clock):
