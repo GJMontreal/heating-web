@@ -410,3 +410,42 @@ def test_opening_a_0_12_database_twice_changes_nothing(v12_database):
 
 def test_a_new_database_has_an_empty_readings_table(history):
   assert rows(history, "SELECT count(*) FROM readings") == [(0,)]
+
+
+def test_an_outside_observation_is_stored_once_per_time(history):
+  history.add_outside(NOW, -4.5)
+  history.add_outside(NOW, -4.0)
+  history.add_outside(NOW + 600, -4.2)
+
+  assert rows(history, "SELECT ts, value FROM outside ORDER BY ts") == [(NOW, -4.5), (NOW + 600, -4.2)]
+
+
+def test_outside_observations_are_pruned_with_the_windows(history):
+  history.add_outside(NOW - WINDOW_RETENTION - 10, -9.0)
+  history.add_outside(NOW - 10, -4.5)
+
+  history.prune(NOW)
+
+  assert rows(history, "SELECT ts FROM outside") == [(NOW - 10,)]
+
+
+def test_a_0_12_database_gains_an_empty_outside_table_and_keeps_its_rows(v12_database):
+  migrated = History(v12_database)
+
+  assert rows(migrated, "SELECT count(*) FROM outside") == [(0,)]
+  assert rows(migrated, "SELECT count(*) FROM samples") == [(9,)]
+  migrated.close()
+
+
+def test_opening_a_database_without_the_outside_table_twice_changes_nothing(v12_database):
+  History(v12_database).close()
+  first = sqlite3.connect(v12_database)
+  schema = first.execute("SELECT sql FROM sqlite_master ORDER BY name").fetchall()
+  first.close()
+
+  History(v12_database).close()
+
+  second = sqlite3.connect(v12_database)
+  assert second.execute("SELECT sql FROM sqlite_master ORDER BY name").fetchall() == schema
+  assert "outside" in [row[0] for row in second.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+  second.close()

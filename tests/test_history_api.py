@@ -546,3 +546,35 @@ def test_a_database_without_the_readings_table_still_answers(client, history):
 
   assert zone["readings"] == {"t": [], "v": []}
   assert zone["ctl"] == [0.4, 0.4, 0.4]
+
+
+def test_history_returns_the_outside_observations_in_range_and_the_last_one_before(client, history):
+  fill(history, NOW - 600, 10, temp=20.0)
+  history.add_outside(NOW - 5000, -9)
+  history.add_outside(NOW - 3000, -5)
+  history.add_outside(NOW - 300, -4.567)
+  history.add_outside(NOW + 10, -1.0)
+  history.commit()
+
+  data = history_of(client, minutes=30)
+
+  assert data["outside"] == {"t": [NOW - 3000, NOW - 300], "v": [-5, -4.57]}
+
+
+def test_history_without_outside_observations_has_an_empty_outside_series(client, history):
+  fill(history, NOW - 600, 10, temp=20.0)
+
+  data = history_of(client, hours=1)
+
+  assert data["outside"] == {"t": [], "v": []}
+
+
+def test_a_database_without_the_outside_table_has_an_empty_outside_series(client, root, history):
+  fill(history, NOW - 600, 10, temp=20.0)
+  history.connection.execute("DROP TABLE outside")
+  history.commit()
+
+  data = history_of(client, hours=1)
+
+  assert data["outside"] == {"t": [], "v": []}
+  assert len(data["zones"]) == 2

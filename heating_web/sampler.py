@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import os
 import sqlite3
 import time
@@ -8,6 +9,7 @@ from threading import Event, Thread
 from redis.exceptions import RedisError
 
 from heating_web.gpio import GPIO_ROOT, SysfsReader
+from heating_web.contract import OUTSIDE_TEMPERATURE
 from heating_web.history import DATABASE, History
 from heating_web.io_state import IoView
 from heating_web.live_state import age_of, epoch_of, read_zone
@@ -64,6 +66,23 @@ def report_of(zone):
     return None if reported is None else (reported, reading.value)
 
 
+def outside_of(redis):
+    raw = redis.get(OUTSIDE_TEMPERATURE)
+    if raw is None:
+        return None
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(payload, dict) or payload.get("units") != "C":
+        return None
+    value = payload.get("value")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    observed = epoch_of(payload.get("time"))
+    return None if observed is None else (observed, float(value))
+
+
 def sample_values(zone):
     reading = zone.current_temperature
     shadow = fresh_shadow(zone.shadow)
@@ -108,6 +127,7 @@ class Sampler:
         self.interval = interval
         self.history = None
         self.last_reported = {}
+        self.last_outside = None
         self.last_commit = 0
         self.last_prune = 0
         self.warned = set()
@@ -137,6 +157,7 @@ class Sampler:
     def release(self):
         history, self.history = self.history, None
         self.last_reported = {}
+        self.last_outside = None
         if history is None:
             return
         try:
@@ -148,6 +169,7 @@ class Sampler:
         now = self.clock()
         try:
             lives = [read_zone(self.redis, zone) for zone in self.zones]
+            outside = outside_of(self.redis)
         except RedisError as error:
             self.warn_once("redis", "history skipped a sample, redis failed: %s", error)
             return
@@ -158,6 +180,9 @@ class Sampler:
             if report is not None and self.last_reported.get(live.name) != report[0]:
                 self.history.add_reading(live.name, *report)
                 self.last_reported[live.name] = report[0]
+        if outside is not None and outside[0] != self.last_outside:
+            self.history.add_outside(*outside)
+            self.last_outside = outside[0]
         pins = self.io.snapshot()
         entries = {entry["name"]: entry for entry in pins["zones"]}
         for name, values in rows:

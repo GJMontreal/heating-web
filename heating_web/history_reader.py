@@ -40,6 +40,8 @@ PROFILES_SQL = (
 PID_FIELDS = ("kp", "ki", "kd", "integral_cap")
 READINGS_SQL = "SELECT ts, value FROM readings WHERE zone = :zone AND ts >= :begin AND ts < :end ORDER BY ts"
 READING_BEFORE_SQL = "SELECT ts, value FROM readings WHERE zone = :zone AND ts < :begin ORDER BY ts DESC LIMIT 1"
+OUTSIDE_SQL = "SELECT ts, value FROM outside WHERE ts >= :begin AND ts < :end ORDER BY ts"
+OUTSIDE_BEFORE_SQL = "SELECT ts, value FROM outside WHERE ts < :begin ORDER BY ts DESC LIMIT 1"
 BOILER_SQL = (
     "SELECT (ts / :bucket) * :bucket AS t, avg(state) FROM boiler"
     " WHERE ts >= :begin AND ts < :end GROUP BY t ORDER BY t"
@@ -151,6 +153,14 @@ class HistoryReader:
         before = connection.execute(READING_BEFORE_SQL, arguments).fetchall()
         return before + connection.execute(READINGS_SQL, arguments).fetchall()
 
+    def outside(self, connection, begin, end):
+        has_table = connection.execute("SELECT 1 FROM sqlite_master WHERE name = 'outside'").fetchone()
+        if has_table is None:
+            return {"t": [], "v": []}
+        arguments = {"begin": begin, "end": end}
+        rows = connection.execute(OUTSIDE_BEFORE_SQL, arguments).fetchall() + connection.execute(OUTSIDE_SQL, arguments).fetchall()
+        return {"t": [row[0] for row in rows], "v": [compact(row[1]) for row in rows]}
+
     def series(self, zones, seconds, points, end=None):
         end = int(self.epoch()) if end is None else end
         begin = end - seconds
@@ -171,7 +181,8 @@ class HistoryReader:
                 result.append({"name": zone.name, "system": zone.system,
                                "legacy_available": any_present(values, LEGACY_COLUMNS), **values,
                                "readings": {"t": [row[0] for row in reported], "v": [compact(row[1]) for row in reported]}})
-            return {"t": axis, "zones": result, "boiler": {"on": aligned(boiler, axis, 1)}}
+            return {"t": axis, "zones": result, "boiler": {"on": aligned(boiler, axis, 1)},
+                    "outside": self.outside(connection, begin, end)}
 
         return {"start": begin, "end": end, "bucket_seconds": bucket, **self.query(work)}
 

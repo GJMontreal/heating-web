@@ -569,3 +569,78 @@ def test_a_restart_does_not_record_the_same_report_again(redis_client, root, clo
     again.release()
 
   assert len(readings(root)) == 1
+
+
+OUTSIDE = "heating/outside/temperature"
+
+
+def observation(value=-4.5, observed=1_799_999_000, units="C"):
+  observed_at = datetime.fromtimestamp(observed, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+  return json.dumps({"value": value, "units": units, "time": observed_at})
+
+
+def cycle_and_commit(sampler, clock):
+  sampler.cycle()
+  clock.advance(COMMIT_INTERVAL)
+  sampler.cycle()
+
+
+def test_a_new_outside_observation_is_recorded_under_its_observation_time(sampler, redis_client, root, clock):
+  redis_client.set(OUTSIDE, observation(-4.5, 1_799_999_000))
+
+  cycle_and_commit(sampler, clock)
+
+  assert stored(root, "SELECT ts, value FROM outside") == [(1_799_999_000, -4.5)]
+
+
+def test_the_same_observation_is_recorded_once_across_cycles_and_a_reopen(sampler, redis_client, root, clock):
+  redis_client.set(OUTSIDE, observation(-4.5, 1_799_999_000))
+  sampler.cycle()
+  sampler.cycle()
+  sampler.release()
+  redis_client.set(OUTSIDE, observation(-4.4, 1_799_999_000))
+
+  cycle_and_commit(sampler, clock)
+
+  assert stored(root, "SELECT ts, value FROM outside") == [(1_799_999_000, -4.5)]
+
+
+def test_each_later_observation_is_recorded(sampler, redis_client, root, clock):
+  redis_client.set(OUTSIDE, observation(-4.5, 1_799_999_000))
+  sampler.cycle()
+  redis_client.set(OUTSIDE, observation(-4.0, 1_799_999_600))
+
+  cycle_and_commit(sampler, clock)
+
+  assert stored(root, "SELECT ts, value FROM outside ORDER BY ts") == [(1_799_999_000, -4.5), (1_799_999_600, -4.0)]
+
+
+def test_an_absent_outside_key_records_nothing_and_does_not_stop_the_zones(sampler, redis_client, root, clock):
+  fill(redis_client)
+
+  cycle_and_commit(sampler, clock)
+
+  assert stored(root, "SELECT * FROM outside") == []
+  assert stored(root, "SELECT count(*) FROM samples")[0][0] > 0
+
+
+@pytest.mark.parametrize("payload", [
+  "not json", "[]", observation(units="F"), observation(value="cold"), observation(value=True),
+  json.dumps({"value": 1, "units": "C", "time": "yesterday"}), json.dumps({"units": "C", "time": "2027-01-01T00:00:00Z"}),
+])
+def test_an_unusable_outside_payload_records_nothing(sampler, redis_client, root, clock, payload):
+  redis_client.set(OUTSIDE, payload)
+
+  cycle_and_commit(sampler, clock)
+
+  assert stored(root, "SELECT * FROM outside") == []
+
+
+def test_outside_observations_are_not_written_while_the_card_is_not_mounted(sampler, redis_client, root, clock, mounted):
+  mounted["value"] = False
+  redis_client.set(OUTSIDE, observation())
+  before = tree(root)
+
+  cycle_and_commit(sampler, clock)
+
+  assert tree(root) == before

@@ -4,6 +4,7 @@ import { legend, lineChart, sparkline, stateStrips, temperatureModel } from "./c
 import { liveController } from "./controller.js";
 import { el } from "./dom.js";
 import { clock, temperature } from "./format.js";
+import { OUTSIDE_COLOR, OUTSIDE_NAME, outsideSeries } from "./outside.js";
 import { problemWith } from "./window.js";
 
 const REFRESH_MS = 60000;
@@ -117,6 +118,7 @@ function expand(history) {
   for (const zone of history.zones) {
     zone.t = history.t;
     zone.readings = zone.readings || { t: [], v: [] };
+    zone.outside = outsideSeries(history.t, history.outside || { t: [], v: [] }, tempText);
     for (const name of SERIES) if (zone[name].length === 0) zone[name] = blank();
   }
   for (const zone of history.zones) {
@@ -130,21 +132,22 @@ function temperatureCard(zone) {
   const box = el("div", { className: "chart" });
   const card = el("div", { className: "card" }, [
     el("h2", { text: `${zone.name} temperature` }),
-    legend([[BLUE, "Temperature"], [GRAY, "Target"]]),
+    legend([[BLUE, "Temperature"], [GRAY, "Target"], ...(zone.outside === null ? [] : [[OUTSIDE_COLOR, OUTSIDE_NAME]])]),
     box,
   ]);
   return { card, draw: (height) => {
-    const present = zone.temp.concat(zone.target, zone.model.knots.filter((knot) => knot[0] >= data.start).map((knot) => knot[1])).filter((value) => value !== null);
+    const present = zone.temp.concat(zone.target, zone.outside === null ? [] : zone.outside.values, zone.model.knots.filter((knot) => knot[0] >= data.start).map((knot) => knot[1])).filter((value) => value !== null);
     if (present.length === 0) {
       box.replaceChildren(el("div", { className: "empty", text: "No temperature readings in this range." }));
       return;
     }
     lineChart(box, {
-      height, label: `${zone.name} temperature and target`, times: zone.t, bucket: data.bucket_seconds, start: data.start, end: data.end,
+      height, label: `${zone.name} temperature, target and outside temperature`, times: zone.t, bucket: data.bucket_seconds, start: data.start, end: data.end,
       yMin: Math.floor(Math.min(...present) - 0.5), yMax: Math.ceil(Math.max(...present) + 0.5),
       series: [
         { name: "Temperature", color: BLUE, values: zone.temp, fmt: tempText, smooth: true, model: zone.model, fmtKnot: reportText },
         { name: "Target", color: GRAY, values: zone.target, step: true, fmt: tempText },
+        ...(zone.outside === null ? [] : [zone.outside]),
       ],
     });
   } };

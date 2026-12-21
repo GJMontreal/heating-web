@@ -14,6 +14,7 @@
   --critical: #d03b3b;
   --s1: #2a78d6;
   --s2: #eb6834;
+  --s3: #7a4fc0;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -28,6 +29,7 @@
   --good-text: #0ca30c;
   --s1: #3987e5;
   --s2: #d95926;
+  --s3: #a98be0;
 }
 * { box-sizing: border-box; }
 body {

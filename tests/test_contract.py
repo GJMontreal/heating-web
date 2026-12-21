@@ -9,3 +9,7 @@ def test_the_contract_values_match_the_control_service():
   assert contract.CONTROL_VALUE == "control_value"
   assert contract.VERSIONS_PREFIX == "heating/versions/"
   assert contract.SERVICE_NAME == "heating-web"
+
+
+def test_the_outside_temperature_key_matches_the_redis_contract():
+  assert contract.OUTSIDE_TEMPERATURE == "heating/outside/temperature"

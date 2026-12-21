@@ -19,6 +19,7 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY, gains TEXT NOT NULL UNIQUE)",
     "CREATE TABLE IF NOT EXISTS readings (zone INTEGER NOT NULL, ts INTEGER NOT NULL, value REAL NOT NULL,"
     " PRIMARY KEY (zone, ts)) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS outside (ts INTEGER PRIMARY KEY, value REAL NOT NULL)",
 )
 
 ADDED_COLUMNS = (
@@ -121,6 +122,9 @@ class History:
         self.connection.execute("INSERT OR IGNORE INTO readings (zone, ts, value) VALUES (?, ?, ?)",
                                 (self.zone_id(zone), int(reported), value))
 
+    def add_outside(self, observed, value):
+        self.connection.execute("INSERT OR IGNORE INTO outside (ts, value) VALUES (?, ?)", (int(observed), value))
+
     def add_boiler(self, ts, state):
         self.connection.execute("INSERT OR REPLACE INTO boiler (ts, state) VALUES (?, ?)", (int(ts), state))
 
@@ -145,6 +149,7 @@ class History:
         self.connection.execute("DELETE FROM samples WHERE ts < ?", (int(now) - RAW_RETENTION,))
         self.connection.execute("DELETE FROM boiler WHERE ts < ?", (int(now) - RAW_RETENTION,))
         self.connection.execute("DELETE FROM readings WHERE ts < ?", (int(now) - WINDOW_RETENTION,))
+        self.connection.execute("DELETE FROM outside WHERE ts < ?", (int(now) - WINDOW_RETENTION,))
         self.connection.execute("DELETE FROM windows WHERE start < ?", (int(now) - WINDOW_RETENTION,))
         self.connection.execute("DELETE FROM boiler_windows WHERE start < ?", (int(now) - WINDOW_RETENTION,))
 
