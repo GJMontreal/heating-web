@@ -156,6 +156,10 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
 th { color: var(--ink-2); font-weight: 600; font-size: 12px; }
 .grid.wide { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+
+.card .head { margin-bottom: 8px; min-height: 34px; }
+.card .head h2 { margin: 0; }
+.card .head label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12px; }
 .card h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 0 0 12px; letter-spacing: 0.02em; }
 .toolbar .label { color: var(--ink-2); font-size: 12px; }
 .toolbar input[type="datetime-local"] { font: inherit; color: var(--ink); background: var(--surface, transparent); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }

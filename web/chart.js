@@ -181,7 +181,7 @@ export function lineChart(box, options) {
       const clip = `plot-clip-${clips}`;
       const area = svg("rect", { x: LEFT, y: TOP, width: WIDTH - LEFT - RIGHT, height: height - TOP - BOTTOM });
       nodes.push(svg("clipPath", { id: clip }, [area]));
-      nodes.push(svg("g", { "clip-path": `url(#${clip})` }, smoothNodes(entry, x, y)));
+      nodes.push(svg("g", { "clip-path": `url(#${clip})` }, smoothNodes(entry, x, y, { markers: entry.markers })));
       continue;
     }
     for (const run of segments(times, entry.values, bucket)) {

@@ -17,6 +17,7 @@ const RANGES = [
 ];
 const SERIES = ["temp", "target", "ctl", "sh_ctl", "hc", "sh_state", "out", "sw"];
 const POINTS = 360;
+const OUTSIDE_TOGGLE = "Outside temperature";
 const BLUE = "var(--s1)";
 const ORANGE = "var(--s2)";
 const GRAY = "var(--ink-3)";
@@ -28,7 +29,7 @@ let loading = false;
 let data = null;
 let services = null;
 let failure = null;
-const state = { zone: null, range: "24 hours", from: "", to: "", window: null, problem: null };
+const state = { zone: null, range: "24 hours", from: "", to: "", window: null, problem: null, outside: false };
 
 function localInput(seconds) {
   const date = new Date(seconds * 1000 - new Date(seconds * 1000).getTimezoneOffset() * 60000);
@@ -70,6 +71,13 @@ function chip(text, pressed, onClick) {
   const node = el("button", { className: "chip", text, attrs: { type: "button", "aria-pressed": String(pressed) } });
   node.addEventListener("click", onClick);
   return node;
+}
+
+function outsideToggle() {
+  const box = el("input", { attrs: { type: "checkbox" } });
+  box.checked = state.outside;
+  box.addEventListener("change", () => { state.outside = box.checked; render(); });
+  return el("label", {}, [box, OUTSIDE_TOGGLE]);
 }
 
 function lastValue(values) {
@@ -118,7 +126,7 @@ function expand(history) {
   for (const zone of history.zones) {
     zone.t = history.t;
     zone.readings = zone.readings || { t: [], v: [] };
-    zone.outside = outsideSeries(history.t, history.outside || { t: [], v: [] }, tempText);
+    zone.outside = outsideSeries({ times: history.t, observations: history.outside || { t: [], v: [] }, bucket: history.bucket_seconds, end: history.end, fmt: tempText, fmtKnot: reportText });
     for (const name of SERIES) if (zone[name].length === 0) zone[name] = blank();
   }
   for (const zone of history.zones) {
@@ -129,14 +137,19 @@ function expand(history) {
 }
 
 function temperatureCard(zone) {
+  const outside = state.outside && zone.outside !== null ? zone.outside : null;
   const box = el("div", { className: "chart" });
   const card = el("div", { className: "card" }, [
-    el("h2", { text: `${zone.name} temperature` }),
-    legend([[BLUE, "Temperature"], [GRAY, "Target"], ...(zone.outside === null ? [] : [[OUTSIDE_COLOR, OUTSIDE_NAME]])]),
+    el("div", { className: "row head" }, [
+      el("h2", { text: `${zone.name} temperature` }),
+      el("span", { className: "spacer" }),
+      outsideToggle(),
+    ]),
+    legend([[BLUE, "Temperature"], [GRAY, "Target"], ...(outside === null ? [] : [[OUTSIDE_COLOR, OUTSIDE_NAME]])]),
     box,
   ]);
   return { card, draw: (height) => {
-    const present = zone.temp.concat(zone.target, zone.outside === null ? [] : zone.outside.values, zone.model.knots.filter((knot) => knot[0] >= data.start).map((knot) => knot[1])).filter((value) => value !== null);
+    const present = zone.temp.concat(zone.target, outside === null ? [] : outside.model.knots.filter((knot) => knot[0] >= data.start).map((knot) => knot[1]), zone.model.knots.filter((knot) => knot[0] >= data.start).map((knot) => knot[1])).filter((value) => value !== null);
     if (present.length === 0) {
       box.replaceChildren(el("div", { className: "empty", text: "No temperature readings in this range." }));
       return;
@@ -147,7 +160,7 @@ function temperatureCard(zone) {
       series: [
         { name: "Temperature", color: BLUE, values: zone.temp, fmt: tempText, smooth: true, model: zone.model, fmtKnot: reportText },
         { name: "Target", color: GRAY, values: zone.target, step: true, fmt: tempText },
-        ...(zone.outside === null ? [] : [zone.outside]),
+        ...(outside === null ? [] : [outside]),
       ],
     });
   } };
@@ -158,7 +171,7 @@ function heatingCard(zone) {
   const strips = el("div", { className: "chart strips" });
   const notes = zone.legacy_available ? [] : [el("div", { className: "muted note", text: `No ${side().toLowerCase()} values for this zone. Only the shadow side is shown.` })];
   const card = el("div", { className: "card" }, [
-    el("h2", { text: `${zone.name} heating` }),
+    el("div", { className: "row head" }, [el("h2", { text: `${zone.name} heating` })]),
     legend(zone.legacy_available ? [[BLUE, side()], [ORANGE, "Shadow"]] : [[ORANGE, "Shadow"]]),
     ...notes, chart, strips,
   ]);

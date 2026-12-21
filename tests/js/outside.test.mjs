@@ -4,29 +4,25 @@ import test from "node:test";
 import { OUTSIDE_NAME, STALE, outsideSeries, outsideValues } from "../../web/outside.js";
 
 const tempText = (value) => String(value);
+const build = (times, observations, end = times[times.length - 1]) =>
+  outsideSeries({ times, observations, bucket: 10, end, fmt: tempText, fmtKnot: tempText });
 
-test("a point with no observation within the stale limit is a gap", () => {
+test("a point holds the last observation within the stale limit", () => {
   const values = outsideValues([0, 100, 10000], { t: [50], v: [-4] }, 3600);
 
-  assert.deepEqual(values, [-4, -4, null]);
+  assert.deepEqual(values, [null, -4, null]);
 });
 
-test("a point between two observations is interpolated when both are within the limit", () => {
-  const values = outsideValues([0, 500, 1000], { t: [0, 1000], v: [-6, -4] }, 3600);
-
-  assert.deepEqual(values, [-6, -5, -4]);
-});
-
-test("a point between observations farther apart than twice the limit is a gap in the middle", () => {
-  const values = outsideValues([0, 5000, 10000], { t: [0, 10000], v: [-6, -4] }, 3600);
-
-  assert.deepEqual(values, [-6, null, -4]);
-});
-
-test("an observation before the window anchors the left edge", () => {
+test("a point holds an observation that came before the window", () => {
   const values = outsideValues([1000, 2000], { t: [-500], v: [3] }, 3600);
 
   assert.deepEqual(values, [3, 3]);
+});
+
+test("a point takes the newest observation at or before it", () => {
+  const values = outsideValues([0, 500, 1000], { t: [0, 1000], v: [-6, -4] }, 3600);
+
+  assert.deepEqual(values, [-6, -6, -4]);
 });
 
 test("the default limit is the named constant", () => {
@@ -36,15 +32,24 @@ test("the default limit is the named constant", () => {
 });
 
 test("an empty list of observations gives no series", () => {
-  assert.equal(outsideSeries([0, 10], { t: [], v: [] }, tempText), null);
-  assert.equal(outsideSeries([], { t: [0], v: [1] }, tempText), null);
+  assert.equal(build([0, 10], { t: [], v: [] }), null);
+  assert.equal(build([], { t: [0], v: [1] }), null);
 });
 
-test("the series is named Outside and carries the aligned values", () => {
-  const series = outsideSeries([0, 10], { t: [0], v: [2] }, tempText);
+test("the series is named Outside and draws a curve through the observations", () => {
+  const times = [0, 10, 20, 30, 40];
+  const series = build(times, { t: [0, 20, 40], v: [1, 2, 3] });
 
   assert.equal(series.name, OUTSIDE_NAME);
   assert.equal(OUTSIDE_NAME, "Outside");
-  assert.deepEqual(series.values, [2, 2]);
+  assert.equal(series.smooth, true);
+  assert.deepEqual(series.model.knots, [[0, 1], [20, 2], [40, 3]]);
+  assert.equal(series.model.curves.length, 1);
   assert.equal(series.fmt, tempText);
+});
+
+test("the series draws no marker for each observation", () => {
+  const series = build([0, 10, 20], { t: [0, 10, 20], v: [1, 2, 3] });
+
+  assert.equal(series.markers, false);
 });

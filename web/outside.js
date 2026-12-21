@@ -1,27 +1,22 @@
+import { temperatureModel } from "./chart.js";
+
 export const STALE = 3600;
 export const OUTSIDE_NAME = "Outside";
 export const OUTSIDE_COLOR = "var(--s3)";
 
 export function outsideValues(times, observations, stale = STALE) {
   const values = [];
-  let after = 0;
+  let last = -1;
   for (const time of times) {
-    while (after < observations.t.length && observations.t[after] < time) after += 1;
-    const exact = after < observations.t.length && observations.t[after] === time;
-    const early = exact ? after : after - 1;
-    const first = early >= 0 ? [observations.t[early], observations.v[early]] : null;
-    const last = after < observations.t.length ? [observations.t[after], observations.v[after]] : null;
-    const near = [first, last].filter((point) => point !== null && Math.abs(point[0] - time) <= stale);
-    if (near.length === 0) values.push(null);
-    else if (near.length === 2 && first[0] !== last[0]) {
-      values.push(first[1] + (last[1] - first[1]) * (time - first[0]) / (last[0] - first[0]));
-    } else values.push(near[0][1]);
+    while (last + 1 < observations.t.length && observations.t[last + 1] <= time) last += 1;
+    values.push(last >= 0 && time - observations.t[last] <= stale ? observations.v[last] : null);
   }
   return values;
 }
 
-export function outsideSeries(times, observations, fmt) {
+export function outsideSeries({ times, observations, bucket, end, fmt, fmtKnot }) {
   const values = outsideValues(times, observations);
   if (values.every((value) => value === null)) return null;
-  return { name: OUTSIDE_NAME, color: OUTSIDE_COLOR, values, fmt };
+  const model = temperatureModel({ times, values, bucket, readings: observations, end });
+  return { name: OUTSIDE_NAME, color: OUTSIDE_COLOR, values, fmt, fmtKnot, smooth: true, markers: false, model };
 }
