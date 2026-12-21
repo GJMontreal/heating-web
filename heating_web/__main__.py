@@ -15,6 +15,7 @@ from heating_web.history_reader import HistoryReader
 from heating_web.sampler import HISTORY_ROOT, Sampler
 from heating_web.settings_file import SettingsSync
 from heating_web.site import DEFAULT_SITE_FILE, SiteName
+from heating_web.storage import StorageReader
 from heating_web.version import build_entry, describe, publish_version
 from heating_web.zones import DEFAULT_ZONES, ZonesError, load_config
 
@@ -65,7 +66,7 @@ def main(argv=None):
         sync.start()
     try:
         uvicorn.run(create_app(config.zones, redis, entry, boiler=config.boiler, gpio_root=args.gpio_root,
-                               history=HistoryReader(args.history_root),
+                               history=HistoryReader(args.history_root), storage=StorageReader(args.history_root),
                                site=SiteName(args.site_file, config.site_name), alarms=alarms, boost=boost),
                     host=args.host, port=args.port)
     finally:

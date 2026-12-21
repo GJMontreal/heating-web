@@ -5,6 +5,7 @@ import { startCompare, stopCompare } from "./compare.js";
 import { startLogs, stopLogs } from "./logs.js";
 import { startTrends, stopTrends } from "./trends.js";
 import { startSite } from "./site.js";
+import { startStorage } from "./storage.js";
 import { startVersions } from "./versions.js";
 
 const VIEWS = {
@@ -55,4 +56,5 @@ setTheme(matchMedia("(prefers-color-scheme: dark)").matches);
 window.addEventListener("hashchange", route);
 startSite();
 startVersions();
+startStorage();
 route();

@@ -34,3 +34,26 @@ export function atLeast(level, minimum) {
   if (level === null) return false;
   return LEVELS.indexOf(level) <= LEVELS.indexOf(minimum);
 }
+
+const UNITS = ["B", "KB", "MB", "GB", "TB"];
+const STEP = 1024;
+
+export function byteSize(bytes) {
+  let value = bytes;
+  let unit = 0;
+  while (value >= STEP && unit < UNITS.length - 1) {
+    value /= STEP;
+    unit += 1;
+  }
+  return unit === 0 ? `${value} B` : `${value.toFixed(1)} ${UNITS[unit]}`;
+}
+
+export function share(part, whole) {
+  if (!(whole > 0) || part === null || part === undefined) return 0;
+  return Math.max(0, Math.min(1, part / whole));
+}
+
+export function storageText(storage) {
+  if (!storage.mounted) return "History card not mounted";
+  return `History ${byteSize(storage.history_bytes)} of ${byteSize(storage.total_bytes)} used, ${byteSize(storage.free_bytes)} free`;
+}

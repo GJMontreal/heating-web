@@ -18,6 +18,7 @@ from heating_web.journal import JournalError, read_journal
 from heating_web.live_state import ZoneLive, read_zone
 from heating_web.settings_file import SettingsInvalid, SettingsUnavailable, publish
 from heating_web.site import SiteName
+from heating_web.storage import StorageReader
 
 SERVICES = ("boiler_relay", "boiler_relay_v2", "boiler_relay_v2_shadow", "mqtt_bridge")
 SYSTEMCTL_TIMEOUT = 5
@@ -148,6 +149,13 @@ class SiteState(BaseModel):
     site_name: str
 
 
+class StorageState(BaseModel):
+    mounted: bool
+    history_bytes: Optional[int]
+    total_bytes: Optional[int]
+    free_bytes: Optional[int]
+
+
 class ServiceState(BaseModel):
     name: str
     state: str
@@ -164,11 +172,12 @@ def unit_state(name):
 
 
 def create_app(zones, redis, own_version, unit_state=unit_state, read_journal=read_journal, web_dir=WEB_DIR,
-               boiler=None, gpio_root=GPIO_ROOT, clock=utc_now, history=None, site=None, alarms=None, boost=None):
+               boiler=None, gpio_root=GPIO_ROOT, clock=utc_now, history=None, site=None, alarms=None, boost=None, storage=None):
     app = FastAPI(title="heating_web")
     io_view = IoView(zones, boiler, SysfsReader(gpio_root), clock)
     history = history or HistoryReader()
     site = site or SiteName()
+    storage = storage or StorageReader()
     alarms = alarms or AlarmSettings(zones)
     boost = boost or BoostSettings(zones)
 
@@ -235,6 +244,10 @@ def create_app(zones, redis, own_version, unit_state=unit_state, read_journal=re
 
     def alarm_view(settings):
         return {"settings": settings, "state": read_alarm_state(), "writable": alarms.writable()}
+
+    @app.get("/api/storage", response_model=StorageState)
+    def storage_usage():
+        return storage.usage()
 
     @app.get("/api/alarms")
     def alarm_settings():
