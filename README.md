@@ -94,6 +94,8 @@ pip install -r requirements.txt
 python -m heating_web --zones /path/to/system_config.json
 ```
 
+The service writes no access log, so the journal holds startup lines, warnings and errors only.
+
 | Flag | Default |
 | --- | --- |
 | `--host` | `127.0.0.1` |

@@ -57,7 +57,7 @@ def test_main_runs_uvicorn_with_the_host_and_port(zones_file, served):
   code = entry.main(["--zones", zones_file, "--host", "0.0.0.0", "--port", "9000"])
 
   assert code == 0
-  assert served[0][1] == {"host": "0.0.0.0", "port": 9000}
+  assert served[0][1] == {"host": "0.0.0.0", "port": 9000, "access_log": False}
 
 
 def test_main_publishes_its_version(zones_file, served, redis_server):

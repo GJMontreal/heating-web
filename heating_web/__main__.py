@@ -68,7 +68,7 @@ def main(argv=None):
         uvicorn.run(create_app(config.zones, redis, entry, boiler=config.boiler, gpio_root=args.gpio_root,
                                history=HistoryReader(args.history_root), storage=StorageReader(args.history_root),
                                site=SiteName(args.site_file, config.site_name), alarms=alarms, boost=boost),
-                    host=args.host, port=args.port)
+                    host=args.host, port=args.port, access_log=False)
     finally:
         for sync in syncs:
             sync.stop()
