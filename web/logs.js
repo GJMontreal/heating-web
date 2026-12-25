@@ -4,7 +4,7 @@ import { el, status } from "./dom.js";
 import { LEVELS, atLeast, clock, levelOf } from "./format.js";
 
 const REFRESH_MS = 10000;
-const UNITS = ["boiler_relay", "boiler_relay_v2", "boiler_relay_v2_shadow", "mqtt_bridge"];
+const UNITS = ["boiler_relay_v2", "boiler_relay_v2_shadow", "mqtt_bridge"];
 const LINE_COUNTS = [50, 100, 200, 500];
 const DEFAULT_LINES = 100;
 const LEVEL_CHOICES = [

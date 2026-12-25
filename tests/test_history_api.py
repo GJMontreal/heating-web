@@ -90,15 +90,15 @@ def test_a_series_that_is_null_throughout_is_an_empty_list(client, history):
 
   zone = by_name(history_of(client, hours=1))["Stairwell"]
 
-  assert zone["legacy_available"] is False
+  assert zone["live_available"] is False
   assert zone["ctl"] == [] and zone["hc"] == [] and zone["out"] == []
   assert zone["sh_ctl"] == [0.2, 0.2, 0.2]
 
 
-def test_a_zone_with_legacy_values_is_flagged_available(client, history):
+def test_a_zone_with_live_values_is_flagged_available(client, history):
   fill(history, NOW - 100, 2, ctl=0.0, hc=0)
 
-  assert by_name(history_of(client, hours=1))["Bedrooms"]["legacy_available"] is True
+  assert by_name(history_of(client, hours=1))["Bedrooms"]["live_available"] is True
 
 
 def test_a_configured_zone_with_no_rows_returns_empty_columns(client, history):
@@ -106,7 +106,7 @@ def test_a_configured_zone_with_no_rows_returns_empty_columns(client, history):
   zone = by_name(data)["Bedrooms"]
 
   assert data["t"] == [] and zone["temp"] == []
-  assert zone["legacy_available"] is False
+  assert zone["live_available"] is False
 
 
 def test_only_samples_inside_the_range_are_returned(client, history):
@@ -214,7 +214,7 @@ def test_a_window_with_the_output_on_for_part_of_it_has_that_on_fraction(client,
   assert zone["summary"]["sh_on_fraction"] == 0.5
 
 
-def test_compare_gives_legacy_and_shadow_means_side_by_side(client, history):
+def test_compare_gives_live_and_shadow_means_side_by_side(client, history):
   start = NOW - 3 * WINDOW_SECONDS - 125
   make_window(history, start, 60, on=0, ctl=0.2, sh_ctl=0.1)
   make_window(history, start + WINDOW_SECONDS, 60, on=0, ctl=0.4, sh_ctl=0.3)
@@ -228,7 +228,7 @@ def test_compare_gives_legacy_and_shadow_means_side_by_side(client, history):
   assert zone["summary"] == {"windows": 2, "ctl": 0.3, "sh_ctl": 0.2, "on_fraction": 0.0, "sh_on_fraction": None}
 
 
-def test_compare_flags_a_zone_with_no_legacy_side(client, history):
+def test_compare_flags_a_zone_with_no_live_side(client, history):
   start = NOW - 2 * WINDOW_SECONDS - 125
   for index in range(60):
     history.add(start + index * 10, "Stairwell", temp=16.0, sh_ctl=0.2, sh_state=0)
@@ -238,7 +238,7 @@ def test_compare_flags_a_zone_with_no_legacy_side(client, history):
 
   zone = by_name(compare_of(client))["Stairwell"]
 
-  assert zone["legacy_available"] is False
+  assert zone["live_available"] is False
   assert zone["windows"]["ctl"] == [None]
   assert zone["summary"]["ctl"] is None
   assert zone["summary"]["sh_ctl"] == 0.2
@@ -439,7 +439,7 @@ def test_a_zone_with_no_windows_has_no_profile_changes(client, history):
   assert by_name(compare_of(client))["Stairwell"]["profiles"] == []
 
 
-LEGACY_LIVE = '["legacy", 1.0, 0.01, 0.5, 1.0]'
+OLD_LEGACY_LIVE = '["legacy", 1.0, 0.01, 0.5, 1.0]'
 V2_LIVE = '["v2", 1.0, 0.01, 0.5, 1.0]'
 V2_OWN = '["v2", 2.0, 0.02, 0.0, 0.5]'
 
@@ -447,8 +447,8 @@ V2_OWN = '["v2", 2.0, 0.02, 0.0, 0.5]'
 def test_compare_lists_the_live_controller_and_gains_changes_per_zone(client, history):
   start = NOW - 5 * WINDOW_SECONDS - 125
   make_window(history, start, 60, on=0)
-  make_window(history, start + WINDOW_SECONDS, 60, on=0, live=LEGACY_LIVE)
-  make_window(history, start + 2 * WINDOW_SECONDS, 60, on=0, live=LEGACY_LIVE)
+  make_window(history, start + WINDOW_SECONDS, 60, on=0, live=OLD_LEGACY_LIVE)
+  make_window(history, start + 2 * WINDOW_SECONDS, 60, on=0, live=OLD_LEGACY_LIVE)
   make_window(history, start + 3 * WINDOW_SECONDS, 60, on=0, live=V2_LIVE)
   make_window(history, start + 4 * WINDOW_SECONDS, 60, on=0, live=V2_OWN)
   history.aggregate(NOW)

@@ -2,7 +2,6 @@ import { get } from "./api.js";
 import { report } from "./alert.js";
 import { el, meter, status } from "./dom.js";
 import { ageText, clock, temperature } from "./format.js";
-import { liveController } from "./controller.js";
 import { ioCard, relayRow } from "./hydronic_io.js";
 import { confirmationRows, hasConfirmation } from "./relay.js";
 
@@ -116,7 +115,7 @@ function zoneCard(zone) {
     el("dt", { text: "Last reading" }), el("dd", { text: readingAge(zone) }),
     el("dt", { text: "Target mode" }), el("dd", { text: targetMode(zone.target_state) }),
     el("dt", { text: "Boost" }), flag(zone.boost),
-    el("dt", { text: `${liveController(services).label} control value` }), liveCell(zone),
+    el("dt", { text: "Live control value" }), liveCell(zone),
     el("dt", { text: "Shadow decision" }), shadowCell(zone),
     ...(hasConfirmation(zone) ? confirmationRows(zone, io) : relayRow(io, zone.name)),
   ]);

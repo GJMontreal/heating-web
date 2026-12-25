@@ -18,8 +18,8 @@ SERIES_DIGITS = 2
 MAX_MINUTES = MAX_HOURS * 60
 MIN_MINUTES = 5
 ROUNDING = {"temp": TEMPERATURE_DIGITS, "target": TEMPERATURE_DIGITS}
-LEGACY_COLUMNS = ("ctl", "hc")
-LEGACY_WINDOW_COLUMNS = ("ctl", "on_fraction")
+LIVE_COLUMNS = ("ctl", "hc")
+LIVE_WINDOW_COLUMNS = ("ctl", "on_fraction")
 SUMMARY_COLUMNS = ("ctl", "sh_ctl", "on_fraction", "sh_on_fraction")
 
 SERIES_SQL = (
@@ -180,7 +180,7 @@ class HistoryReader:
             for zone, rows, reported in zip(zones, fetched, readings):
                 values = {name: aligned(rows, axis, 1 + index) for index, name in enumerate(SERIES_COLUMNS)}
                 result.append({"name": zone.name, "system": zone.system,
-                               "legacy_available": any_present(values, LEGACY_COLUMNS), **values,
+                               "live_available": any_present(values, LIVE_COLUMNS), **values,
                                "readings": {"t": [row[0] for row in reported], "v": [compact(row[1]) for row in reported]}})
             return {"t": axis, "zones": result, "boiler": {"on": aligned(boiler, axis, 1)},
                     "outside": self.outside(connection, begin, end)}
@@ -202,7 +202,7 @@ class HistoryReader:
                     PROFILES_SQL, {"zone": zone_id, "begin": begin, "end": end}).fetchall()
                 result.append({
                     "name": zone.name, "system": zone.system,
-                    "legacy_available": any_present(values, LEGACY_WINDOW_COLUMNS),
+                    "live_available": any_present(values, LIVE_WINDOW_COLUMNS),
                     "windows": {"start": [row[0] for row in rows], **values},
                     "profiles": changes_of([(row[0], row[1]) for row in profiles], shadow_entry),
                     "live": changes_of([(row[0], row[2]) for row in profiles], live_entry),

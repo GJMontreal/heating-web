@@ -124,7 +124,7 @@ def test_logs_can_name_one_unit_and_a_line_count(client, requests_seen):
   assert requests_seen == [(["mqtt_bridge"], 7)]
 
 
-@pytest.mark.parametrize("params", [{"unit": "sshd"}, {"unit": "../../etc/passwd"}, {"lines": 0}, {"lines": MAX_LOG_LINES + 1}])
+@pytest.mark.parametrize("params", [{"unit": "sshd"}, {"unit": "boiler_relay"}, {"unit": "../../etc/passwd"}, {"lines": 0}, {"lines": MAX_LOG_LINES + 1}])
 def test_logs_rejects_an_unknown_unit_and_bad_line_counts(client, requests_seen, params):
   assert client.get("/api/logs", params=params).status_code == 422
   assert requests_seen == []

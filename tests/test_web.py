@@ -32,7 +32,7 @@ def test_the_api_routes_are_unaffected_by_the_page(client):
 
   assert response.status_code == 200
   assert response.headers["content-type"] == "application/json"
-  assert [entry["name"] for entry in response.json()][0] == "boiler_relay"
+  assert [entry["name"] for entry in response.json()][0] == "boiler_relay_v2"
 
 
 def test_an_unknown_path_is_a_404(client):

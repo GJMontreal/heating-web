@@ -97,13 +97,13 @@ def test_an_unreadable_target_state_is_null(client, redis_client):
 
 def test_services_lists_the_control_services_and_the_bridge(client, states):
   states["mqtt_bridge"] = "active"
-  states["boiler_relay"] = "failed"
+  states["boiler_relay_v2_shadow"] = "failed"
 
   response = client.get("/api/services")
 
   assert [item["name"] for item in response.json()] == list(SERVICES)
   assert {item["name"]: item["state"] for item in response.json()}["mqtt_bridge"] == "active"
-  assert {item["name"]: item["state"] for item in response.json()}["boiler_relay"] == "failed"
+  assert {item["name"]: item["state"] for item in response.json()}["boiler_relay_v2_shadow"] == "failed"
 
 
 def test_the_only_write_routes_are_the_alarm_and_boost_settings(client):
@@ -171,3 +171,9 @@ def test_live_without_the_confirmation_fields_carries_none(client, redis_client)
   active = client.get("/api/live").json()[0]["active"]
 
   assert "confirmed" not in active and "confirmed_time" not in active
+
+
+def test_services_no_longer_lists_the_legacy_unit(client):
+  names = [item["name"] for item in client.get("/api/services").json()]
+
+  assert names == ["boiler_relay_v2", "boiler_relay_v2_shadow", "mqtt_bridge"]

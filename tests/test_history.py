@@ -321,10 +321,10 @@ def test_opening_a_0_7_database_twice_changes_nothing(v07_database):
 
 
 def test_a_window_takes_the_latest_live_marker_and_gains(history):
-  legacy, v2 = '["legacy", 1.0, 0.01, 0.5, 1.0]', '["v2", 1.0, 0.01, 0.5, 1.0]'
+  old, v2 = '["legacy", 1.0, 0.01, 0.5, 1.0]', '["v2", 1.0, 0.01, 0.5, 1.0]'
   start = NOW - WINDOW_SECONDS
   for index in range(6):
-    history.add(start + index * 10, "Bedrooms", ctl=0.5, live=legacy if index < 3 else v2)
+    history.add(start + index * 10, "Bedrooms", ctl=0.5, live=old if index < 3 else v2)
   history.add(start + 60, "Bedrooms", ctl=0.5)
 
   history.aggregate(NOW)

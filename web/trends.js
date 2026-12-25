@@ -1,7 +1,6 @@
 import { get } from "./api.js";
 import { report } from "./alert.js";
 import { legend, lineChart, sparkline, stateStrips, temperatureModel } from "./chart.js";
-import { liveController } from "./controller.js";
 import { el } from "./dom.js";
 import { clock, temperature } from "./format.js";
 import { OUTSIDE_COLOR, OUTSIDE_NAME, outsideSeries } from "./outside.js";
@@ -27,7 +26,6 @@ let root = null;
 let timer = null;
 let loading = false;
 let data = null;
-let services = null;
 let failure = null;
 const state = { zone: null, range: "24 hours", from: "", to: "", window: null, problem: null, outside: false };
 
@@ -85,10 +83,6 @@ function lastValue(values) {
     if (values[index] !== null) return values[index];
   }
   return null;
-}
-
-function side() {
-  return liveController(services).label;
 }
 
 function control(value) {
@@ -169,15 +163,15 @@ function temperatureCard(zone) {
 function heatingCard(zone) {
   const chart = el("div", { className: "chart" });
   const strips = el("div", { className: "chart strips" });
-  const notes = zone.legacy_available ? [] : [el("div", { className: "muted note", text: `No ${side().toLowerCase()} values for this zone. Only the shadow side is shown.` })];
+  const notes = zone.live_available ? [] : [el("div", { className: "muted note", text: `No live values for this zone. Only the shadow side is shown.` })];
   const card = el("div", { className: "card" }, [
     el("div", { className: "row head" }, [el("h2", { text: `${zone.name} heating` })]),
-    legend(zone.legacy_available ? [[BLUE, side()], [ORANGE, "Shadow"]] : [[ORANGE, "Shadow"]]),
+    legend(zone.live_available ? [[BLUE, "Live"], [ORANGE, "Shadow"]] : [[ORANGE, "Shadow"]]),
     ...notes, chart, strips,
   ]);
   return { card, draw: () => {
     const series = [{ name: "Shadow control value", color: ORANGE, values: zone.sh_ctl, fmt: control }];
-    if (zone.legacy_available) series.unshift({ name: `${side()} control value`, color: BLUE, values: zone.ctl, fmt: control });
+    if (zone.live_available) series.unshift({ name: "Live control value", color: BLUE, values: zone.ctl, fmt: control });
     lineChart(chart, {
       label: `${zone.name} control value`, times: zone.t, bucket: data.bucket_seconds, start: data.start, end: data.end,
       yMin: 0, yMax: 1, tickFmt: (tick) => tick.toFixed(1), series,
@@ -186,7 +180,7 @@ function heatingCard(zone) {
       { name: "Valve output", color: BLUE, values: zone.out, verb: "open" },
       { name: "End switch", color: INPUT, values: zone.sw, verb: "open" },
       { name: "Boiler", color: BLUE, values: zone.system === "hydronic" ? data.boiler.on : [] },
-      { name: `${side()} heating state`, color: BLUE, values: zone.legacy_available ? zone.hc : [] },
+      { name: "Live heating state", color: BLUE, values: zone.live_available ? zone.hc : [] },
       { name: "Shadow heating state", color: BLUE, values: zone.sh_state },
     ].filter((row) => row.values.some((value) => value !== null));
     if (rows.length === 0) {
@@ -244,16 +238,12 @@ async function load() {
   if (loading) return;
   loading = true;
   try {
-    const [history, serviceResult] = await Promise.all([
-      get("/api/history", { ...windowParams(), points: POINTS }),
-      get("/api/services").catch(() => null),
-    ]);
+    const history = await get("/api/history", { ...windowParams(), points: POINTS });
     data = expand(history);
     if (state.range !== null) {
       state.from = localInput(data.start);
       state.to = localInput(data.end);
     }
-    services = serviceResult;
     failure = null;
     report("history", null);
     onUpdated(clock(new Date()));

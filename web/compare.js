@@ -2,7 +2,7 @@ import { get } from "./api.js";
 import { report } from "./alert.js";
 import { barChart, legend, niceTicks } from "./chart.js";
 import { el, status } from "./dom.js";
-import { LEGACY_PID, liveChanged, liveController, livePid, markerLabel, pidText, rangeController, samePid } from "./controller.js";
+import { liveChanged, livePid, markerLabel, mixedControllers, pidText, samePid } from "./controller.js";
 import { clock } from "./format.js";
 
 const REFRESH_MS = 60000;
@@ -17,7 +17,6 @@ let root = null;
 let timer = null;
 let loading = false;
 let data = null;
-let services = null;
 let live = null;
 let failure = null;
 let onUpdated = null;
@@ -37,23 +36,23 @@ function signed(value) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(3)}`;
 }
 
-function verdict(zone, legacy, shadow) {
-  if (!zone.legacy_available) return status("", "○", `No ${rangeController(data.zones, liveController(services)).label.toLowerCase()}`);
-  if (legacy === null || shadow === null) return status("", "?", "No data");
-  if (Math.abs(shadow - legacy) > DIVERGES_ABOVE) return status("warn", "⚠", "Diverges");
+function verdict(zone, live, shadow) {
+  if (!zone.live_available) return status("", "○", "No live");
+  if (live === null || shadow === null) return status("", "?", "No data");
+  if (Math.abs(shadow - live) > DIVERGES_ABOVE) return status("warn", "⚠", "Diverges");
   return status("good", "✓", "Matches");
 }
 
-function rowFor(zone, legacyKey, shadowKey) {
-  const legacy = zone.legacy_available ? zone.summary[legacyKey] : null;
+function rowFor(zone, liveKey, shadowKey) {
+  const live = zone.live_available ? zone.summary[liveKey] : null;
   const shadow = zone.summary[shadowKey];
-  const difference = legacy === null || shadow === null ? "–" : signed(shadow - legacy);
+  const difference = live === null || shadow === null ? "–" : signed(shadow - live);
   return el("tr", {}, [
     el("td", { text: zone.name }),
-    el("td", { className: "num", text: number(legacy) }),
+    el("td", { className: "num", text: number(live) }),
     el("td", { className: "num", text: number(shadow) }),
     el("td", { className: "num", text: difference }),
-    el("td", {}, [verdict(zone, legacy, shadow)]),
+    el("td", {}, [verdict(zone, live, shadow)]),
   ]);
 }
 
@@ -61,10 +60,10 @@ function liveZone(zone) {
   return live === null ? null : live.find((item) => item.name === zone.name) || null;
 }
 
-function profileRow(zone, controller) {
+function profileRow(zone) {
   const entry = liveZone(zone);
   const shadow = entry && entry.shadow && entry.shadow.pid ? entry.shadow.pid : null;
-  const side = livePid(controller, entry && entry.active);
+  const side = livePid(entry && entry.active);
   const known = shadow !== null && side !== null;
   const different = known && !samePid(shadow, side);
   let mark = status("", "?", "Unknown");
@@ -78,15 +77,14 @@ function profileRow(zone, controller) {
   return { row, different };
 }
 
-function profilesCard(controller) {
-  const head = el("tr", {}, ["Zone", `${controller.label} gains`, "Shadow gains", "Profiles"].map((text) => el("th", { text })));
-  const entries = data.zones.map((zone) => profileRow(zone, controller));
+function profilesCard() {
+  const head = el("tr", {}, ["Zone", "Live gains", "Shadow gains", "Profiles"].map((text) => el("th", { text })));
+  const entries = data.zones.map((zone) => profileRow(zone));
   const notes = [];
   if (entries.some((entry) => entry.different)) {
     notes.push(el("div", { className: "small-label", text: "The shadow runs a different profile from the live controller, so a difference in the control values is expected." }));
   }
-  const source = controller.v2 ? "the active service's published gains" : `the legacy defaults, ${pidText(LEGACY_PID)}`;
-  notes.push(el("div", { className: "small-label", text: `The ${controller.label} gains come from ${source}. The shadow gains come from the shadow service now.` }));
+  notes.push(el("div", { className: "small-label", text: "The live gains come from the live service's published gains. The shadow gains come from the shadow service now." }));
   return el("div", { className: "card" }, [
     el("h2", { text: "PID profiles now" }),
     el("table", { className: "history-table" }, [el("thead", {}, [head]), el("tbody", {}, entries.map((entry) => entry.row))]),
@@ -108,7 +106,7 @@ function historyLine(zone) {
 
 function liveText(change) {
   if (change.controller === null) return "no record";
-  return `${markerLabel(change.controller)}, ${change.pid === null ? "gains not published" : pidText(change.pid)}`;
+  return change.pid === null ? markerLabel(change.controller) : `${markerLabel(change.controller)}, ${pidText(change.pid)}`;
 }
 
 function liveLine(zone) {
@@ -119,10 +117,10 @@ function liveLine(zone) {
   return el("li", { text: `${zone.name}. ${parts.join(". ")}` });
 }
 
-function liveCard(controller) {
+function liveCard(mixed) {
   const notes = [el("div", { className: "small-label", text: "The controller and gains are stored per ten-minute window. Windows from before 0.8.0 have no record." })];
   if (data.zones.some(liveChanged)) {
-    notes.unshift(el("div", { className: "small-label warn-text", text: `The live controller or its gains changed inside this range. The means above mix windows that ran different gains${controller.mixed ? " and different controllers" : ""}. Pick a range after the change to compare like with like.` }));
+    notes.unshift(el("div", { className: "small-label warn-text", text: `The live controller or its gains changed inside this range. The means above mix windows that ran different gains${mixed ? " and different controllers" : ""}. Pick a range after the change to compare like with like.` }));
   }
   return el("div", { className: "card" }, [
     el("h2", { text: "Live side in this range" }),
@@ -154,10 +152,8 @@ function render() {
     return;
   }
   if (data === null) return;
-  const controller = liveController(services);
-  const range = rangeController(data.zones, controller);
-  const side = range.label;
-  const [, label, legacyKey, shadowKey] = METRICS.find(([key]) => key === state.metric);
+  const side = "Live";
+  const [, label, liveKey, shadowKey] = METRICS.find(([key]) => key === state.metric);
   const windows = Math.max(0, ...data.zones.map((zone) => zone.summary.windows));
   const toolbar = el("div", { className: "toolbar" }, [
     el("span", { className: "label", text: "Metric" }),
@@ -170,8 +166,8 @@ function render() {
   ]);
   const groups = data.zones.map((zone) => ({
     name: zone.name,
-    note: zone.legacy_available ? "" : `no ${side.toLowerCase()}`,
-    values: [zone.legacy_available ? zone.summary[legacyKey] : null, zone.summary[shadowKey]],
+    note: zone.live_available ? "" : "no live",
+    values: [zone.live_available ? zone.summary[liveKey] : null, zone.summary[shadowKey]],
   }));
   const present = groups.flatMap((group) => group.values).filter((value) => value !== null);
   const yMax = scaleTop(Math.max(0, ...present));
@@ -185,10 +181,10 @@ function render() {
     el("th", { className: index > 0 && index < 4 ? "num" : "", text })));
   const table = el("div", { className: "card" }, [
     el("table", { className: "history-table" }, [el("thead", {}, [head]),
-      el("tbody", {}, data.zones.map((zone) => rowFor(zone, legacyKey, shadowKey)))]),
+      el("tbody", {}, data.zones.map((zone) => rowFor(zone, liveKey, shadowKey)))]),
     el("div", { className: "small-label", text: `A zone diverges when the window means differ by more than ${DIVERGES_ABOVE}. A zone with no values from the live controller shows no live side. Gaps in history are not counted as zero.` }),
   ]);
-  root.replaceChildren(toolbar, chartCard, table, profilesCard(controller), liveCard(range), historyCard());
+  root.replaceChildren(toolbar, chartCard, table, profilesCard(), liveCard(mixedControllers(data.zones)), historyCard());
   barChart(box, {
     label: `${label} per zone, ${side} against shadow`, groups, series: [{ name: side, color: BLUE }, { name: "Shadow", color: ORANGE }],
     yMax, tickFmt: (tick) => tick.toFixed(1), fmt: (value) => value.toFixed(3),
@@ -199,13 +195,11 @@ async function load() {
   if (loading) return;
   loading = true;
   try {
-    const [compared, serviceResult, liveResult] = await Promise.all([
+    const [compared, liveResult] = await Promise.all([
       get("/api/compare", { hours: state.hours }),
-      get("/api/services").catch(() => null),
       get("/api/live").catch(() => null),
     ]);
     data = compared;
-    services = serviceResult;
     live = liveResult;
     failure = null;
     report("compare", null);

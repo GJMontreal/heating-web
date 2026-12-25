@@ -20,7 +20,7 @@ from heating_web.settings_file import SettingsInvalid, SettingsUnavailable, publ
 from heating_web.site import SiteName
 from heating_web.storage import StorageReader
 
-SERVICES = ("boiler_relay", "boiler_relay_v2", "boiler_relay_v2_shadow", "mqtt_bridge")
+SERVICES = ("boiler_relay_v2", "boiler_relay_v2_shadow", "mqtt_bridge")
 SYSTEMCTL_TIMEOUT = 5
 MAX_LOG_LINES = 500
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -131,7 +131,7 @@ class LiveChange(BaseModel):
 class CompareZone(BaseModel):
     name: str
     system: str
-    legacy_available: bool
+    live_available: bool
     windows: WindowColumns
     profiles: List[ProfileChange]
     live: List[LiveChange]

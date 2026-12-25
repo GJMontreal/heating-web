@@ -78,7 +78,7 @@ def fill(redis_client):
   redis_client.set("heating/shadow/zones/Bedrooms", json.dumps({"control_value": 0.35, "state": 1, "time": stamp(2)}))
 
 
-def test_a_cycle_stores_the_legacy_and_shadow_values_of_each_zone(sampler, redis_client, root, clock):
+def test_a_cycle_stores_the_live_and_shadow_values_of_each_zone(sampler, redis_client, root, clock):
   fill(redis_client)
 
   sampler.cycle()
@@ -468,12 +468,13 @@ def test_a_fresh_active_payload_without_pid_marks_v2_with_no_gains(sampler, redi
   assert live_values(root)[0] == '["v2"]'
 
 
-def test_no_active_payload_marks_legacy_with_the_defaults(sampler, redis_client, root, clock):
+def test_no_active_payload_stores_no_marker(sampler, redis_client, root, clock):
   fill(redis_client)
 
   run_cycle(sampler, clock)
 
-  assert live_values(root)[0] == '["legacy", 1.0, 0.01, 0.5, 1.0]'
+  assert live_values(root) == []
+  assert stored(root, "SELECT live FROM samples ORDER BY ts LIMIT 1") == [(None,)]
 
 
 def test_an_active_payload_silent_for_a_short_while_stores_no_marker(sampler, redis_client, root, clock):
@@ -486,13 +487,14 @@ def test_an_active_payload_silent_for_a_short_while_stores_no_marker(sampler, re
   assert stored(root, "SELECT live FROM samples ORDER BY ts LIMIT 1") == [(None,)]
 
 
-def test_an_active_payload_silent_for_long_reads_as_legacy_again(sampler, redis_client, root, clock):
+def test_an_active_payload_silent_for_long_stores_no_marker(sampler, redis_client, root, clock):
   fill(redis_client)
   set_active(redis_client, 3600, pid={"kp": 2, "ki": 0.02, "kd": 0, "integral_cap": 0.5})
 
   run_cycle(sampler, clock)
 
-  assert live_values(root)[0] == '["legacy", 1.0, 0.01, 0.5, 1.0]'
+  assert live_values(root) == []
+  assert stored(root, "SELECT live FROM samples ORDER BY ts LIMIT 1") == [(None,)]
 
 
 def readings(root):

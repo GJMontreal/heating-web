@@ -23,8 +23,6 @@ COMMIT_INTERVAL = 60
 PRUNE_INTERVAL = 3600
 SHADOW_FRESH = 60
 PID_FIELDS = ("kp", "ki", "kd", "integral_cap")
-LEGACY_PID = [1.0, 0.01, 0.5, 1.0]
-ACTIVE_SILENT = 300
 
 
 def fresh_shadow(shadow):
@@ -53,9 +51,7 @@ def live_of(active):
     age = None if active is None else age_of(active.get("time"))
     if age is not None and age <= SHADOW_FRESH:
         return json.dumps(["v2"] + (gains_of(active) or []))
-    if age is not None and age <= ACTIVE_SILENT:
-        return None
-    return json.dumps(["legacy"] + LEGACY_PID)
+    return None
 
 
 def report_of(zone):
